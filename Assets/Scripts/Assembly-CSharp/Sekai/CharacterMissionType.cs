@@ -1,0 +1,30 @@
+namespace Sekai
+{
+	public enum CharacterMissionType
+	{
+		play_live,
+		play_live_ex,
+		waiting_room,
+		waiting_room_ex,
+		collect_costume_3d,
+		collect_stamp,
+		read_area_talk,
+		read_card_episode_first,
+		read_card_episode_second,
+		collect_another_vocal,
+		area_item_level_up_character,
+		area_item_level_up_unit,
+		area_item_level_up_reality_world,
+		collect_member,
+		skill_level_up_standard,
+		skill_level_up_rare,
+		master_rank_up_standard,
+		master_rank_up_rare,
+		other,
+		collect_character_archive_voice,
+		collect_mysekai_fixture,
+		collect_mysekai_canvas,
+		read_mysekai_fixture_unique_character_talk,
+		area_item_level_up_all_character
+	}
+}
