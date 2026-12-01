@@ -6,13 +6,13 @@ using System.Threading;
 using Cysharp.Threading.Tasks;
 using UnityEngine;
 
-namespace Sekai.CPLite
+namespace Sekai.CPEditor
 {
 	/// <summary>
 	/// Start panel (Title.unity): sync master data and the manifest, set up the account
 	/// (everything maxed, or a captured suite/user), then open the custom profile screens in OutGame.
 	/// </summary>
-	public class CPLBootDashboard : MonoBehaviour
+	public class CPBootDashboard : MonoBehaviour
 	{
 		private const string PrefOptions = "CP_MOCK_OPTIONS";
 		private const string PrefMockDataVersion = "CP_MOCK_DATA_VERSION";
@@ -30,7 +30,7 @@ namespace Sekai.CPLite
 
 		private static bool started;
 
-		private CPLMock.Options options = new CPLMock.Options();
+		private CPMock.Options options = new CPMock.Options();
 		private string nameInput = string.Empty;
 		private string wordInput = string.Empty;
 		private string rankInput = string.Empty;
@@ -60,13 +60,13 @@ namespace Sekai.CPLite
 		{
 			Screen.sleepTimeout = SleepTimeout.NeverSleep;
 			masterUrlInput = EnvironmentConfig.MasterDataBaseUrl;
-			int elements = CPLLimits.ElementsOverride;
+			int elements = CPLimits.ElementsOverride;
 			elementsInput = elements > 0 ? elements.ToString() : string.Empty;
-			int text = CPLLimits.TextOverride;
+			int text = CPLimits.TextOverride;
 			textInput = text >= 0 ? text.ToString() : string.Empty;
 			LoadOptions();
 			RefreshFiles();
-			if (started && CPLCdn.IsReady && CPLStore.Suite != null)
+			if (started && CPCdn.IsReady && CPStore.Suite != null)
 			{
 				// Back from OutGame: everything is still loaded.
 				ready = true;
@@ -183,12 +183,12 @@ namespace Sekai.CPLite
 		private async UniTask SyncCore(bool forceCookie, CancellationToken ct)
 		{
 			ready = false;
-			online = await CPLCdn.SyncAsync(forceCookie, SetStatus, ct);
+			online = await CPCdn.SyncAsync(forceCookie, SetStatus, ct);
 			if (!online)
 			{
 				ct.ThrowIfCancellationRequested();
 				string why = status;
-				if (!await CPLCdn.LoadCachedAsync(SetStatus))
+				if (!await CPCdn.LoadCachedAsync(SetStatus))
 				{
 					status = why + "（第一次使用需要联网）";
 					return;
@@ -202,7 +202,7 @@ namespace Sekai.CPLite
 			if (online)
 			{
 				await PreloadAsync(ct);
-				status = $"就绪  数据 {EnvironmentConfig.VersionData.DataVersion}  账号：{CPLStore.SourceLabel}";
+				status = $"就绪  数据 {EnvironmentConfig.VersionData.DataVersion}  账号：{CPStore.SourceLabel}";
 			}
 			ready = true;
 		}
@@ -211,16 +211,16 @@ namespace Sekai.CPLite
 		{
 			AssetBundleManager bundles = CP.SingletonMonoBehaviour<AssetBundleManager>.Instance;
 			List<string> names = bundles.GetServerBundleNamesStartingWith(PreloadPrefixes);
-			List<string> missing = CPLCdn.GetMissingBundles(names);
+			List<string> missing = CPCdn.GetMissingBundles(names);
 			if (missing.Count > 0)
 			{
-				await CPLCdn.DownloadBundlesAsync(missing, (text, p) =>
+				await CPCdn.DownloadBundlesAsync(missing, (text, p) =>
 				{
 					status = "下载基础资源 " + text;
 					progress = p * 0.8f;
 				}, ct);
 			}
-			await CPLBundlePatcher.PrepareAsync(CPLCdn.GetStoragePaths(names), (done, total) =>
+			await CPBundlePatcher.PrepareAsync(CPCdn.GetStoragePaths(names), (done, total) =>
 			{
 				status = $"转换贴图 {done}/{total}（每个文件只做一次）";
 				progress = 0.8f + 0.2f * done / Mathf.Max(1, total);
@@ -231,8 +231,8 @@ namespace Sekai.CPLite
 		private void PrepareAccount()
 		{
 			string dataVersion = EnvironmentConfig.VersionData.DataVersion;
-			bool loaded = CPLStore.LoadSaved();
-			if (!loaded || (CPLStore.SourceLabel == MockSource && PlayerPrefs.GetString(PrefMockDataVersion, string.Empty) != dataVersion))
+			bool loaded = CPStore.LoadSaved();
+			if (!loaded || (CPStore.SourceLabel == MockSource && PlayerPrefs.GetString(PrefMockDataVersion, string.Empty) != dataVersion))
 			{
 				Regenerate();
 			}
@@ -241,8 +241,8 @@ namespace Sekai.CPLite
 
 		private void Regenerate()
 		{
-			SuiteUser old = CPLStore.Suite;
-			SuiteUser s = CPLMock.Build(ReadForm());
+			SuiteUser old = CPStore.Suite;
+			SuiteUser s = CPMock.Build(ReadForm());
 			if (old != null)
 			{
 				s.userCustomProfiles = old.userCustomProfiles;
@@ -252,16 +252,16 @@ namespace Sekai.CPLite
 					s.userGamedata.customProfileId = old.userGamedata.customProfileId;
 				}
 			}
-			CPLStore.Use(s);
-			CPLStore.SourceLabel = MockSource;
+			CPStore.Use(s);
+			CPStore.SourceLabel = MockSource;
 			PlayerPrefs.SetString(PrefMockDataVersion, EnvironmentConfig.VersionData.DataVersion ?? string.Empty);
 			PlayerPrefs.Save();
 		}
 
 		private void ApplyForm()
 		{
-			CPLMock.ApplyOptions(CPLStore.Suite, ReadForm());
-			CPLStore.Use(CPLStore.Suite);
+			CPMock.ApplyOptions(CPStore.Suite, ReadForm());
+			CPStore.Use(CPStore.Suite);
 			LoadFormFromSuite();
 			status = "已应用";
 		}
@@ -284,18 +284,18 @@ namespace Sekai.CPLite
 				string json = PlayerPrefs.GetString(PrefOptions, string.Empty);
 				if (!string.IsNullOrEmpty(json))
 				{
-					options = JsonUtility.FromJson<CPLMock.Options>(json) ?? new CPLMock.Options();
+					options = JsonUtility.FromJson<CPMock.Options>(json) ?? new CPMock.Options();
 				}
 			}
 			catch (Exception)
 			{
-				options = new CPLMock.Options();
+				options = new CPMock.Options();
 			}
 			options.DeckCardIds = options.DeckCardIds ?? new List<int>();
 			options.HonorIds = options.HonorIds ?? new List<int>();
 		}
 
-		private CPLMock.Options ReadForm()
+		private CPMock.Options ReadForm()
 		{
 			options.Name = nameInput.Length > 0 ? nameInput : options.Name;
 			options.Word = wordInput;
@@ -309,7 +309,7 @@ namespace Sekai.CPLite
 
 		private void LoadFormFromSuite()
 		{
-			SuiteUser s = CPLStore.Suite;
+			SuiteUser s = CPStore.Suite;
 			if (s == null)
 			{
 				return;
@@ -322,7 +322,7 @@ namespace Sekai.CPLite
 			{
 				honorInputs[i] = i < shown.Length && shown[i].honorId > 0 ? shown[i].honorId.ToString() : string.Empty;
 			}
-			List<int> deck = CPLMock.CurrentDeck(s);
+			List<int> deck = CPMock.CurrentDeck(s);
 			for (int i = 0; i < 5; i++)
 			{
 				deckInputs[i] = i < deck.Count ? deck[i].ToString() : string.Empty;
@@ -363,8 +363,8 @@ namespace Sekai.CPLite
 			importFiles.Clear();
 			try
 			{
-				Directory.CreateDirectory(CPLStore.ImportDir);
-				importFiles.AddRange(Directory.GetFiles(CPLStore.ImportDir).Where(f => !f.EndsWith(".meta", StringComparison.OrdinalIgnoreCase)).OrderBy(f => f));
+				Directory.CreateDirectory(CPStore.ImportDir);
+				importFiles.AddRange(Directory.GetFiles(CPStore.ImportDir).Where(f => !f.EndsWith(".meta", StringComparison.OrdinalIgnoreCase)).OrderBy(f => f));
 			}
 			catch (Exception ex)
 			{
@@ -376,7 +376,7 @@ namespace Sekai.CPLite
 		{
 			try
 			{
-				status = CPLStore.Import(path);
+				status = CPStore.Import(path);
 				LoadFormFromSuite();
 			}
 			catch (Exception ex)
@@ -390,7 +390,7 @@ namespace Sekai.CPLite
 		{
 			try
 			{
-				PendingAnotherProfile = CPLStore.ReadAnotherProfile(path);
+				PendingAnotherProfile = CPStore.ReadAnotherProfile(path);
 				Enter();
 			}
 			catch (Exception ex)
@@ -412,7 +412,7 @@ namespace Sekai.CPLite
 			try
 			{
 				CP.SingletonMonoBehaviour<AssetBundleManager>.Instance.ClearCache();
-				CPLBundlePatcher.ClearPatched();
+				CPBundlePatcher.ClearPatched();
 				status = "已删除全部下载的资源";
 			}
 			catch (Exception ex)
@@ -426,9 +426,9 @@ namespace Sekai.CPLite
 
 		private void OnGUI()
 		{
-			CPLGui.Begin();
-			CPLGui.Fill(CPLGui.Full, new Color(0.04f, 0.045f, 0.06f, 1f));
-			Rect area = CPLGui.Area;
+			CPGui.Begin();
+			CPGui.Fill(CPGui.Full, new Color(0.04f, 0.045f, 0.06f, 1f));
+			Rect area = CPGui.Area;
 			area = new Rect(area.x + 10f, area.y + 8f, area.width - 20f, area.height - 16f);
 			bool modal = confirmQuit || confirmClear;
 			GUI.enabled = !modal;
@@ -459,22 +459,22 @@ namespace Sekai.CPLite
 			{
 				DrawConfirm("删除全部已下载的资源？", ClearDownloads, () => confirmClear = false);
 			}
-			CPLGui.End();
+			CPGui.End();
 		}
 
 		private void DrawHeader(Rect rect)
 		{
 			GUILayout.BeginArea(rect);
 			GUILayout.BeginHorizontal();
-			GUILayout.Label("SekaiCP 自定义名片", CPLGui.Title, GUILayout.Height(36f), GUILayout.ExpandWidth(true));
+			GUILayout.Label("SekaiCP 自定义名片", CPGui.Title, GUILayout.Height(36f), GUILayout.ExpandWidth(true));
 			bool enabled = GUI.enabled;
 			GUI.enabled = enabled && !busy;
-			if (CPLGui.Btn("同步", 76f))
+			if (CPGui.Btn("同步", 76f))
 			{
 				SyncAsync(false).Forget();
 			}
 			GUI.enabled = enabled;
-			if (CPLGui.Toggle("设置", showSettings, 76f))
+			if (CPGui.Toggle("设置", showSettings, 76f))
 			{
 				showSettings = !showSettings;
 			}
@@ -485,54 +485,54 @@ namespace Sekai.CPLite
 		private void DrawStatus(Rect rect)
 		{
 			float buttonWidth = busy ? 84f : 0f;
-			GUI.Label(new Rect(rect.x, rect.y, rect.width - buttonWidth, 32f), status, CPLGui.SmallLine);
+			GUI.Label(new Rect(rect.x, rect.y, rect.width - buttonWidth, 32f), status, CPGui.SmallLine);
 			if (!busy)
 			{
 				return;
 			}
-			if (GUI.Button(new Rect(rect.xMax - 78f, rect.y - 2f, 78f, 34f), "取消", CPLGui.ButtonStyle))
+			if (GUI.Button(new Rect(rect.xMax - 78f, rect.y - 2f, 78f, 34f), "取消", CPGui.ButtonStyle))
 			{
 				cts?.Cancel();
 			}
-			CPLGui.Fill(new Rect(rect.x, rect.yMax - 5f, rect.width, 4f), new Color(1f, 1f, 1f, 0.12f));
-			CPLGui.Fill(new Rect(rect.x, rect.yMax - 5f, rect.width * Mathf.Clamp01(progress), 4f), new Color(0.2f, 0.75f, 0.75f, 1f));
+			CPGui.Fill(new Rect(rect.x, rect.yMax - 5f, rect.width, 4f), new Color(1f, 1f, 1f, 0.12f));
+			CPGui.Fill(new Rect(rect.x, rect.yMax - 5f, rect.width * Mathf.Clamp01(progress), 4f), new Color(0.2f, 0.75f, 0.75f, 1f));
 		}
 
 		private void DrawAccount(Rect rect)
 		{
-			GUI.Box(rect, GUIContent.none, CPLGui.Panel);
+			GUI.Box(rect, GUIContent.none, CPGui.Panel);
 			Rect inner = new Rect(rect.x + 12f, rect.y + 10f, rect.width - 24f, rect.height - 20f);
 			const float footer = 52f;
 			Rect scrollRect = new Rect(inner.x, inner.y, inner.width, inner.height - footer);
-			formScroll = CPLGui.DragScroll(20, scrollRect, formScroll);
+			formScroll = CPGui.DragScroll(20, scrollRect, formScroll);
 			GUILayout.BeginArea(scrollRect);
 			formScroll = GUILayout.BeginScrollView(formScroll);
 			bool enabled = GUI.enabled;
 			GUI.enabled = enabled && ready && !busy;
-			GUILayout.Label("名片主人   来源：" + CPLStore.SourceLabel, CPLGui.Title);
-			GUILayout.Label("卡牌、称号、印章、名片素材、歌曲记录、角色等级、区域道具和 MySEKAI 加成都是全满；下面这些没有「满」可言，自己填。", CPLGui.Small);
+			GUILayout.Label("名片主人   来源：" + CPStore.SourceLabel, CPGui.Title);
+			GUILayout.Label("卡牌、称号、印章、名片素材、歌曲记录、角色等级、区域道具和 MySEKAI 加成都是全满；下面这些没有「满」可言，自己填。", CPGui.Small);
 			nameInput = Field("名字", nameInput, 20);
 			wordInput = Field("简介", wordInput, 60);
 			rankInput = Field("等级", rankInput, 4);
 			GUILayout.Space(6f);
-			GUILayout.Label("展示的称号（填称号 ID，空着 = 自动选最稀有的）", CPLGui.Label);
+			GUILayout.Label("展示的称号（填称号 ID，空着 = 自动选最稀有的）", CPGui.Label);
 			for (int i = 0; i < 3; i++)
 			{
 				honorInputs[i] = Field($"称号 {i + 1}", honorInputs[i], 8, HonorName(honorInputs[i]));
 			}
 			GUILayout.Space(6f);
-			GUILayout.Label("卡组（填卡牌 ID，第 1 张是队长和头像，空着 = 自动选综合力最高的）", CPLGui.Label);
+			GUILayout.Label("卡组（填卡牌 ID，第 1 张是队长和头像，空着 = 自动选综合力最高的）", CPGui.Label);
 			for (int i = 0; i < 5; i++)
 			{
 				deckInputs[i] = Field(i == 0 ? "队长" : $"成员 {i + 1}", deckInputs[i], 8, CardName(deckInputs[i]));
 			}
 			GUILayout.Space(6f);
 			GUILayout.BeginHorizontal();
-			if (CPLGui.Btn("应用"))
+			if (CPGui.Btn("应用"))
 			{
 				ApplyForm();
 			}
-			if (CPLGui.Btn("重新生成全满账号"))
+			if (CPGui.Btn("重新生成全满账号"))
 			{
 				Regenerate();
 				LoadFormFromSuite();
@@ -543,7 +543,7 @@ namespace Sekai.CPLite
 			GUILayout.EndScrollView();
 			GUILayout.EndArea();
 			GUI.enabled = enabled && ready && !busy;
-			if (GUI.Button(new Rect(inner.x, inner.yMax - 48f, inner.width, 46f), "▶ 进入名片", CPLGui.Primary))
+			if (GUI.Button(new Rect(inner.x, inner.yMax - 48f, inner.width, 46f), "▶ 进入名片", CPGui.Primary))
 			{
 				PendingAnotherProfile = null;
 				Enter();
@@ -554,11 +554,11 @@ namespace Sekai.CPLite
 		private static string Field(string label, string value, int maxLength, string note = null)
 		{
 			GUILayout.BeginHorizontal();
-			GUILayout.Label(label, CPLGui.Label, GUILayout.Width(70f), GUILayout.Height(34f));
+			GUILayout.Label(label, CPGui.Label, GUILayout.Width(70f), GUILayout.Height(34f));
 			string result = GUILayout.TextField(value ?? string.Empty, maxLength, GUILayout.Height(34f), GUILayout.Width(note == null ? 260f : 110f));
 			if (note != null)
 			{
-				GUILayout.Label(note, CPLGui.SmallLine, GUILayout.Height(34f));
+				GUILayout.Label(note, CPGui.SmallLine, GUILayout.Height(34f));
 			}
 			GUILayout.EndHorizontal();
 			return result;
@@ -566,19 +566,19 @@ namespace Sekai.CPLite
 
 		private void DrawFiles(Rect rect)
 		{
-			GUI.Box(rect, GUIContent.none, CPLGui.Panel);
+			GUI.Box(rect, GUIContent.none, CPGui.Panel);
 			Rect inner = new Rect(rect.x + 12f, rect.y + 10f, rect.width - 24f, rect.height - 20f);
 			bool enabled = GUI.enabled;
 			GUI.enabled = enabled && ready && !busy;
 			GUILayout.BeginArea(new Rect(inner.x, inner.y, inner.width, 112f));
-			GUILayout.Label("导入 / 导出", CPLGui.Title);
-			GUILayout.Label("把抓包得到的 suite/user（账号）或 user/…/profile（他人名片）放进导入文件夹，JSON 或 msgpack 都行。", CPLGui.Small);
+			GUILayout.Label("导入 / 导出", CPGui.Title);
+			GUILayout.Label("把抓包得到的 suite/user（账号）或 user/…/profile（他人名片）放进导入文件夹，JSON 或 msgpack 都行。", CPGui.Small);
 			GUILayout.BeginHorizontal();
-			if (CPLGui.Btn("打开导入文件夹"))
+			if (CPGui.Btn("打开导入文件夹"))
 			{
-				OpenFolder(CPLStore.ImportDir);
+				OpenFolder(CPStore.ImportDir);
 			}
-			if (CPLGui.Btn("刷新", 70f))
+			if (CPGui.Btn("刷新", 70f))
 			{
 				RefreshFiles();
 			}
@@ -587,23 +587,23 @@ namespace Sekai.CPLite
 
 			const float footer = 92f;
 			Rect list = new Rect(inner.x, inner.y + 118f, inner.width, inner.height - 118f - footer);
-			GUI.Box(list, GUIContent.none, CPLGui.Panel);
-			filesScroll = CPLGui.DragScroll(21, list, filesScroll);
+			GUI.Box(list, GUIContent.none, CPGui.Panel);
+			filesScroll = CPGui.DragScroll(21, list, filesScroll);
 			GUILayout.BeginArea(new Rect(list.x + 6f, list.y + 6f, list.width - 12f, list.height - 12f));
 			filesScroll = GUILayout.BeginScrollView(filesScroll);
 			if (importFiles.Count == 0)
 			{
-				GUILayout.Label("（导入文件夹是空的）", CPLGui.Small);
+				GUILayout.Label("（导入文件夹是空的）", CPGui.Small);
 			}
 			foreach (string file in importFiles.ToList())
 			{
-				GUILayout.Label(Path.GetFileName(file), CPLGui.Line);
+				GUILayout.Label(Path.GetFileName(file), CPGui.Line);
 				GUILayout.BeginHorizontal();
-				if (CPLGui.Btn("导入为账号/名片"))
+				if (CPGui.Btn("导入为账号/名片"))
 				{
 					ImportAccount(file);
 				}
-				if (CPLGui.Btn("作为他人名片查看"))
+				if (CPGui.Btn("作为他人名片查看"))
 				{
 					ViewAnother(file);
 				}
@@ -615,23 +615,23 @@ namespace Sekai.CPLite
 
 			GUILayout.BeginArea(new Rect(inner.x, inner.yMax - footer + 6f, inner.width, footer - 6f));
 			GUILayout.BeginHorizontal();
-			if (CPLGui.Btn("导出名片"))
+			if (CPGui.Btn("导出名片"))
 			{
-				Export(CPLStore.ExportCards);
+				Export(CPStore.ExportCards);
 			}
-			if (CPLGui.Btn("导出整个账号"))
+			if (CPGui.Btn("导出整个账号"))
 			{
-				Export(CPLStore.ExportSuite);
+				Export(CPStore.ExportSuite);
 			}
 			GUILayout.EndHorizontal();
 			GUILayout.BeginHorizontal();
-			if (CPLGui.Btn("打开导出文件夹"))
+			if (CPGui.Btn("打开导出文件夹"))
 			{
-				OpenFolder(CPLStore.ExportDir);
+				OpenFolder(CPStore.ExportDir);
 			}
-			if (CPLGui.Btn("打开截图文件夹"))
+			if (CPGui.Btn("打开截图文件夹"))
 			{
-				OpenFolder(CPLStore.PictureDir);
+				OpenFolder(CPStore.PictureDir);
 			}
 			GUILayout.EndHorizontal();
 			GUILayout.EndArea();
@@ -653,85 +653,85 @@ namespace Sekai.CPLite
 
 		private void DrawSettings(Rect rect)
 		{
-			GUI.Box(rect, GUIContent.none, CPLGui.Panel);
+			GUI.Box(rect, GUIContent.none, CPGui.Panel);
 			Rect inner = new Rect(rect.x + 12f, rect.y + 10f, rect.width - 24f, rect.height - 20f);
-			settingsScroll = CPLGui.DragScroll(22, inner, settingsScroll);
+			settingsScroll = CPGui.DragScroll(22, inner, settingsScroll);
 			GUILayout.BeginArea(inner);
 			settingsScroll = GUILayout.BeginScrollView(settingsScroll);
 			bool enabled = GUI.enabled;
 			GUI.enabled = enabled && !busy;
 			DrawLimits();
 			GUILayout.Space(10f);
-			GUILayout.Label("主数据来源", CPLGui.Title);
+			GUILayout.Label("主数据来源", CPGui.Title);
 			masterUrlInput = GUILayout.TextField(masterUrlInput, GUILayout.Height(36f));
 			GUILayout.BeginHorizontal();
 			SourceButton("GitHub", EnvironmentConfig.DEFAULT_MASTER_DATA_BASE_URL);
 			SourceButton("ghfast", EnvironmentConfig.MIRROR_GHFAST_MASTER_DATA_BASE_URL);
 			SourceButton("gh-proxy", EnvironmentConfig.MIRROR_GHPROXY_MASTER_DATA_BASE_URL);
 			GUILayout.EndHorizontal();
-			GUILayout.Label("连不上时会依次尝试另外两个；自己填写的地址不会被替换。", CPLGui.Small);
+			GUILayout.Label("连不上时会依次尝试另外两个；自己填写的地址不会被替换。", CPGui.Small);
 			GUILayout.Space(10f);
-			GUILayout.Label("下载", CPLGui.Title);
-			if (CPLGui.Btn("重新获取下载签名并同步"))
+			GUILayout.Label("下载", CPGui.Title);
+			if (CPGui.Btn("重新获取下载签名并同步"))
 			{
 				SyncAsync(true).Forget();
 			}
 			AssetBundleManager bundles = CP.SingletonMonoBehaviour<AssetBundleManager>.Instance;
-			GUILayout.Label($"已下载 {bundles.GetClientBundleFileTotalSize() / (1024f * 1024f * 1024f):F2} GB（卡面、背景等大文件用到时才下载）", CPLGui.Label);
-			GUILayout.Label(Application.persistentDataPath, CPLGui.Small);
-			if (CPLGui.Btn("删除全部已下载的资源"))
+			GUILayout.Label($"已下载 {bundles.GetClientBundleFileTotalSize() / (1024f * 1024f * 1024f):F2} GB（卡面、背景等大文件用到时才下载）", CPGui.Label);
+			GUILayout.Label(Application.persistentDataPath, CPGui.Small);
+			if (CPGui.Btn("删除全部已下载的资源"))
 			{
 				confirmClear = true;
 			}
 			GUILayout.Space(10f);
-			GUILayout.Label("文件", CPLGui.Title);
-			GUILayout.Label("账号存档：" + CPLStore.SuitePath, CPLGui.Small);
-			GUILayout.Label("导入 / 导出：" + CPLStore.WorkDir, CPLGui.Small);
-			GUILayout.Label("截图：" + CPLStore.PictureDir, CPLGui.Small);
+			GUILayout.Label("文件", CPGui.Title);
+			GUILayout.Label("账号存档：" + CPStore.SuitePath, CPGui.Small);
+			GUILayout.Label("导入 / 导出：" + CPStore.WorkDir, CPGui.Small);
+			GUILayout.Label("截图：" + CPStore.PictureDir, CPGui.Small);
 			GUI.enabled = enabled;
 			GUILayout.EndScrollView();
 			GUILayout.EndArea();
 		}
 
-		/// <summary>Editor limits (CPLLimits); saved as typed, an entry that isn't a number is ignored.</summary>
+		/// <summary>Editor limits (CPLimits); saved as typed, an entry that isn't a number is ignored.</summary>
 		private void DrawLimits()
 		{
-			GUILayout.Label("名片编辑器上限", CPLGui.Title);
-			string master = CPLCdn.IsReady ? " " + Master.GetMasterConfigToInt("custom_profile_max_place_content_count", 100) : "的值";
-			string elements = Field("元素", elementsInput, 3, $"每张名片最多几个元素（1–{CPLLimits.MaxElements}，空着 = 主数据{master}）");
+			GUILayout.Label("名片编辑器上限", CPGui.Title);
+			string master = CPCdn.IsReady ? " " + Master.GetMasterConfigToInt("custom_profile_max_place_content_count", 100) : "的值";
+			string elements = Field("元素", elementsInput, 3, $"每张名片最多几个元素（1–{CPLimits.MaxElements}，空着 = 主数据{master}）");
 			if (elements != elementsInput)
 			{
 				elementsInput = elements;
 				string e = elements.Trim();
 				if (e.Length == 0)
 				{
-					CPLLimits.ElementsOverride = 0;
+					CPLimits.ElementsOverride = 0;
 				}
 				else if (int.TryParse(e, out int value) && value > 0)
 				{
-					CPLLimits.ElementsOverride = value;
+					CPLimits.ElementsOverride = value;
 				}
 			}
-			string text = Field("字数", textInput, 4, $"每个文字元素最多几个字（空着 = 原版 {CPLLimits.GameTextLimit}，0 = 不限）");
+			string text = Field("字数", textInput, 4, $"每个文字元素最多几个字（空着 = 原版 {CPLimits.GameTextLimit}，0 = 不限）");
 			if (text != textInput)
 			{
 				textInput = text;
 				string t = text.Trim();
 				if (t.Length == 0)
 				{
-					CPLLimits.TextOverride = -1;
+					CPLimits.TextOverride = -1;
 				}
 				else if (int.TryParse(t, out int value) && value >= 0)
 				{
-					CPLLimits.TextOverride = value;
+					CPLimits.TextOverride = value;
 				}
 			}
-			GUILayout.Label("改完直接生效。超过原版上限做出来的名片，原版游戏不一定认。", CPLGui.Small);
+			GUILayout.Label("改完直接生效。超过原版上限做出来的名片，原版游戏不一定认。", CPGui.Small);
 		}
 
 		private void SourceButton(string label, string url)
 		{
-			if (CPLGui.Toggle(label, masterUrlInput == url))
+			if (CPGui.Toggle(label, masterUrlInput == url))
 			{
 				masterUrlInput = url;
 			}
@@ -739,15 +739,15 @@ namespace Sekai.CPLite
 
 		private static void DrawConfirm(string text, Action yes, Action no)
 		{
-			CPLGui.Fill(CPLGui.Full, new Color(0f, 0f, 0f, 0.6f));
-			Rect box = new Rect(CPLGui.Full.center.x - 180f, CPLGui.Full.center.y - 70f, 360f, 140f);
-			GUI.Box(box, GUIContent.none, CPLGui.Panel);
-			GUI.Label(new Rect(box.x + 16f, box.y + 14f, box.width - 32f, 60f), text, CPLGui.Center);
-			if (GUI.Button(new Rect(box.x + 16f, box.yMax - 56f, 150f, 42f), "取消", CPLGui.ButtonStyle))
+			CPGui.Fill(CPGui.Full, new Color(0f, 0f, 0f, 0.6f));
+			Rect box = new Rect(CPGui.Full.center.x - 180f, CPGui.Full.center.y - 70f, 360f, 140f);
+			GUI.Box(box, GUIContent.none, CPGui.Panel);
+			GUI.Label(new Rect(box.x + 16f, box.y + 14f, box.width - 32f, 60f), text, CPGui.Center);
+			if (GUI.Button(new Rect(box.x + 16f, box.yMax - 56f, 150f, 42f), "取消", CPGui.ButtonStyle))
 			{
 				no();
 			}
-			if (GUI.Button(new Rect(box.xMax - 166f, box.yMax - 56f, 150f, 42f), "确定", CPLGui.Primary))
+			if (GUI.Button(new Rect(box.xMax - 166f, box.yMax - 56f, 150f, 42f), "确定", CPGui.Primary))
 			{
 				yes();
 			}

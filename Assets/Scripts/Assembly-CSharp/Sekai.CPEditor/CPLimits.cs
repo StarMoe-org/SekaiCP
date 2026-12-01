@@ -1,13 +1,13 @@
 using UnityEngine;
 
-namespace Sekai.CPLite
+namespace Sekai.CPEditor
 {
 	/// <summary>
 	/// Card editor limits set on the start panel instead of the game's own values: how many elements a card may hold
 	/// (master config custom_profile_max_place_content_count) and how many characters a text element takes (the text
 	/// input's characterLimit in the prefab). Read live, so a change applies the next time the editor asks.
 	/// </summary>
-	public static class CPLLimits
+	public static class CPLimits
 	{
 		private const string PrefElements = "CP_LIMIT_ELEMENTS";
 		private const string PrefText = "CP_LIMIT_TEXT";

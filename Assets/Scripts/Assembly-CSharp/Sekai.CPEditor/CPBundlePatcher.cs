@@ -6,7 +6,7 @@ using System.Threading;
 using Cysharp.Threading.Tasks;
 using UnityEngine;
 
-namespace Sekai.CPLite
+namespace Sekai.CPEditor
 {
 	/// <summary>
 	/// Opens encrypted Sekai AssetBundles for AssetBundle.LoadFromStream / LoadFromStreamAsync.
@@ -21,7 +21,7 @@ namespace Sekai.CPLite
 	///   5. Uses a self-contained, exact LZ4 block codec (avoiding IL2CPP-decompiled LZ4Codec truncation bugs
 	///      that previously truncated .resS archive node names).
 	/// </summary>
-	public static partial class CPLBundlePatcher
+	public static partial class CPBundlePatcher
 	{
 		private const uint ShaderPlatformGLES3x = 9u;
 		private const uint ShaderPlatformOpenGLCore = 15u;
@@ -65,7 +65,7 @@ namespace Sekai.CPLite
 			catch (Exception ex)
 			{
 				lock (failedPaths) failedPaths.Add(storagePath);
-				Debug.LogError($"[CPLBundlePatcher] '{storagePath}': {ex.GetType().Name}: {ex.Message}");
+				Debug.LogError($"[CPBundlePatcher] '{storagePath}': {ex.GetType().Name}: {ex.Message}");
 				return new MemoryStream(decrypted, writable: false);
 			}
 #endif
@@ -123,7 +123,7 @@ namespace Sekai.CPLite
 			catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
 			{
 				// Disk full or locked: still playable, just converted again next time.
-				Debug.LogWarning($"[CPLBundlePatcher] cache: {ex.Message}");
+				Debug.LogWarning($"[CPBundlePatcher] cache: {ex.Message}");
 				return null;
 			}
 		}
@@ -171,7 +171,7 @@ namespace Sekai.CPLite
 						catch (Exception ex)
 						{
 							// Reported properly when the bundle is actually opened.
-							Debug.LogWarning($"[CPLBundlePatcher] prepare '{todo[i]}': {ex.Message}");
+							Debug.LogWarning($"[CPBundlePatcher] prepare '{todo[i]}': {ex.Message}");
 						}
 						Interlocked.Increment(ref done);
 					}
@@ -228,7 +228,7 @@ namespace Sekai.CPLite
 						{
 							lock (failedPaths) failedPaths.Add(storagePath);
 						}
-						Debug.LogError($"[CPLBundlePatcher] '{storagePath}': {ex.GetType().Name}: {ex.Message}");
+						Debug.LogError($"[CPBundlePatcher] '{storagePath}': {ex.GetType().Name}: {ex.Message}");
 					}
 					finally
 					{

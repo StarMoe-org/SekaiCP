@@ -52,7 +52,7 @@ namespace Sekai.CustomProfile
 
 		private string cachedText = string.Empty;
 
-		/// <summary>The input's characterLimit from the prefab, before CPLLimits replaces it.</summary>
+		/// <summary>The input's characterLimit from the prefab, before CPLimits replaces it.</summary>
 		private int gameCharacterLimit = -1;
 
 		void IEditParameterViewController.Setup(ScreenLayerCustomProfileCardEditor editor, CustomProfileEditParameterSubWindow parent)
@@ -87,7 +87,7 @@ namespace Sekai.CustomProfile
 			{
 				gameCharacterLimit = inputField.characterLimit;
 			}
-			inputField.characterLimit = global::Sekai.CPLite.CPLLimits.TextLength(gameCharacterLimit);
+			inputField.characterLimit = global::Sekai.CPEditor.CPLimits.TextLength(gameCharacterLimit);
 			inputField.text = generateTextData.text;
 			inputField.onValueChanged.AddListener((string text) =>
 			{

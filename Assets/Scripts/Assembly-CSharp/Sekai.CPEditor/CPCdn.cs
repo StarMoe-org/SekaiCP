@@ -10,7 +10,7 @@ using Newtonsoft.Json;
 using UnityEngine;
 using UnityEngine.Networking;
 
-namespace Sekai.CPLite
+namespace Sekai.CPEditor
 {
 	/// <summary>
 	/// Account-free start, same route as SekaiVL:
@@ -20,7 +20,7 @@ namespace Sekai.CPLite
 	/// 4. the asset bundle manifest from the official CDN,
 	/// 5. every master table SuiteMaster knows, as JSON, turned into msgpack and read by the game's own formatters.
 	/// </summary>
-	public static class CPLCdn
+	public static class CPCdn
 	{
 		private const string PrefCookie = "CP_CDN_COOKIE";
 		private const string PrefCookieUtc = "CP_CDN_COOKIE_UTC";
@@ -203,7 +203,7 @@ namespace Sekai.CPLite
 				sb.Append('"').Append(table).Append("\":").Append(body);
 			}
 			sb.Append('}');
-			byte[] msgpack = CPLStore.JsonToMsgpack(sb.ToString());
+			byte[] msgpack = CPStore.JsonToMsgpack(sb.ToString());
 			return CP.BinarySerializer.Deserialize<SuiteMaster>(msgpack);
 		}
 
@@ -303,7 +303,7 @@ namespace Sekai.CPLite
 			}
 			catch (IOException ex)
 			{
-				Debug.LogWarning("[CPLCdn] " + ex.Message);
+				Debug.LogWarning("[CPCdn] " + ex.Message);
 			}
 		}
 
@@ -421,7 +421,7 @@ namespace Sekai.CPLite
 			var unknown = wanted.Where(b => !abm.ExistsBundleFile(b)).ToList();
 			if (unknown.Count > 0)
 			{
-				Debug.LogWarning($"[CPLCdn] not in the manifest: {string.Join(", ", unknown)}");
+				Debug.LogWarning($"[CPCdn] not in the manifest: {string.Join(", ", unknown)}");
 			}
 			// Dependencies count too: they are what the models actually load their materials from.
 			var all = new HashSet<string>(wanted.Where(abm.ExistsBundleFile));

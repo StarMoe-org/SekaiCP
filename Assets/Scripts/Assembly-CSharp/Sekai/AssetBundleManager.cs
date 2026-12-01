@@ -1820,7 +1820,7 @@ namespace Sekai
 		}
 
 		/// <summary>Downloads or desktop conversions are still running, so a slow first load is not a failure yet.</summary>
-		public bool IsOnDemandBusy => OnDemandCount > 0 || global::Sekai.CPLite.CPLBundlePatcher.PreparingCount > 0;
+		public bool IsOnDemandBusy => OnDemandCount > 0 || global::Sekai.CPEditor.CPBundlePatcher.PreparingCount > 0;
 
 		/// <summary>The bundle and its dependencies that are in the manifest but not on disk.</summary>
 		public global::System.Collections.Generic.List<string> GetOnDemandTargets(string bundleName)
@@ -2044,7 +2044,7 @@ namespace Sekai
 				if (!clientAssetBundleInfo.bundles[bundleName].isBuiltin)
 				{
 					// Desktop texture conversion of a big bundle takes long: do it on a worker thread, then open the converted copy.
-					global::System.Threading.Tasks.Task prepare = global::Sekai.CPLite.CPLBundlePatcher.PrepareInBackground(dataPath);
+					global::System.Threading.Tasks.Task prepare = global::Sekai.CPEditor.CPBundlePatcher.PrepareInBackground(dataPath);
 					while (!prepare.IsCompleted)
 					{
 						yield return null;
@@ -2078,7 +2078,7 @@ namespace Sekai
 				}
 				else
 				{
-					abStream = global::Sekai.CPLite.CPLBundlePatcher.OpenBundleStream(path);
+					abStream = global::Sekai.CPEditor.CPBundlePatcher.OpenBundleStream(path);
 					bRequest = global::UnityEngine.AssetBundle.LoadFromStreamAsync(abStream, 0u, readBufferSize);
 					yield return bRequest;
 				}
@@ -2092,7 +2092,7 @@ namespace Sekai
 				{
 					global::CP.LogUtility.LogError("[LoadAssetAsync]Failed to load AssetBundle!");
 					assetBundleResource.Unload(unloadLoadedAsset: true);
-					if (!element.isBuiltin && !global::Sekai.CPLite.CPLBundlePatcher.IsPatchFailure(dataPath))
+					if (!element.isBuiltin && !global::Sekai.CPEditor.CPBundlePatcher.IsPatchFailure(dataPath))
 					{
 						DeleteBundle(bundleName);
 						global::CP.LogUtility.LogError("[LoadAssetBundle]Delete Cache:" + bundleName);
@@ -2168,7 +2168,7 @@ namespace Sekai
 						}
 						if (!assetBundleElement.isBuiltin)
 						{
-							stream = global::Sekai.CPLite.CPLBundlePatcher.OpenBundleStream(storageAssetBundleName);
+							stream = global::Sekai.CPEditor.CPBundlePatcher.OpenBundleStream(storageAssetBundleName);
 							assetBundle = global::UnityEngine.AssetBundle.LoadFromStream(stream, 0u, readBufferSize);
 						}
 						else
@@ -2179,7 +2179,7 @@ namespace Sekai
 					}
 					else
 					{
-						stream = global::Sekai.CPLite.CPLBundlePatcher.OpenBundleStream(storageAssetBundleName);
+						stream = global::Sekai.CPEditor.CPBundlePatcher.OpenBundleStream(storageAssetBundleName);
 						assetBundle = global::UnityEngine.AssetBundle.LoadFromStream(stream, 0u, readBufferSize);
 					}
 					assetBundleResource = new AssetBundleResource();
@@ -2191,7 +2191,7 @@ namespace Sekai
 					{
 						global::CP.LogUtility.LogError("[LoadAssetBundle]Failed to load AssetBundle!");
 						assetBundleResource.Unload(unloadLoadedAsset: true);
-						if (!assetBundleElement.isBuiltin && !global::Sekai.CPLite.CPLBundlePatcher.IsPatchFailure(storageAssetBundleName))
+						if (!assetBundleElement.isBuiltin && !global::Sekai.CPEditor.CPBundlePatcher.IsPatchFailure(storageAssetBundleName))
 						{
 							bool flag2 = DeleteBundle(bundleName);
 							global::CP.LogUtility.LogError("[LoadAssetBundle]Delete Cache:" + bundleName);

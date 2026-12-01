@@ -3,14 +3,14 @@ using System.Collections;
 using System.IO;
 using UnityEngine;
 
-namespace Sekai.CPLite
+namespace Sekai.CPEditor
 {
 	/// <summary>
 	/// Only with "-cptest DIR" on the command line: saves a screenshot of the game's own frame when DIR\shot.req
 	/// appears (its text is the file name). Lets a test script see the window while it stays in the background,
 	/// where desktop capture of an OpenGL window comes out black.
 	/// </summary>
-	public class CPLTestHook : MonoBehaviour
+	public class CPTestHook : MonoBehaviour
 	{
 		private string directory;
 		private float nextCheck;
@@ -24,11 +24,11 @@ namespace Sekai.CPLite
 			{
 				return;
 			}
-			GameObject go = new GameObject("CPLTestHook");
+			GameObject go = new GameObject("CPTestHook");
 			DontDestroyOnLoad(go);
-			go.AddComponent<CPLTestHook>().directory = args[index + 1];
+			go.AddComponent<CPTestHook>().directory = args[index + 1];
 			Screen.SetResolution(1600, 900, FullScreenMode.Windowed);
-			Debug.Log("[CPLTestHook] watching " + args[index + 1]);
+			Debug.Log("[CPTestHook] watching " + args[index + 1]);
 		}
 
 		private float longestFrame;
@@ -82,7 +82,7 @@ namespace Sekai.CPLite
 						}
 					}
 					names.Sort();
-					Debug.Log($"[CPLTestHook] scene={UnityEngine.SceneManagement.SceneManager.GetActiveScene().name} active={string.Join(",", names)}");
+					Debug.Log($"[CPTestHook] scene={UnityEngine.SceneManagement.SceneManager.GetActiveScene().name} active={string.Join(",", names)}");
 					break;
 				case "shaders":
 					LogShaders();
@@ -90,7 +90,7 @@ namespace Sekai.CPLite
 				case "status":
 					// Longest frame since the last status: a hang or a hitch shows up here even when screenshots can't.
 					AssetBundleManager abm = CP.SingletonMonoBehaviour<AssetBundleManager>.Instance;
-					Debug.Log($"[CPLTestHook] status frame={Time.frameCount} longestFrame={longestFrame:F2}s downloads={abm.OnDemandCount} converting={CPLBundlePatcher.PreparingCount}");
+					Debug.Log($"[CPTestHook] status frame={Time.frameCount} longestFrame={longestFrame:F2}s downloads={abm.OnDemandCount} converting={CPBundlePatcher.PreparingCount}");
 					longestFrame = 0f;
 					break;
 				default:
@@ -107,7 +107,7 @@ namespace Sekai.CPLite
 						var field = typeof(CustomProfile.SelectProfileTemplateWindowDialog).GetField("layoutButtons", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
 						var buttons = dialog != null ? field?.GetValue(dialog) as System.Collections.Generic.List<CustomProfile.TemplateLayoutButton> : null;
 						int index = int.Parse(text.Substring(9));
-						Debug.Log($"[CPLTestHook] template {index} of {(buttons != null ? buttons.Count : -1)}");
+						Debug.Log($"[CPTestHook] template {index} of {(buttons != null ? buttons.Count : -1)}");
 						if (buttons != null && index < buttons.Count)
 						{
 							buttons[index].OnSelected.Invoke();
@@ -120,13 +120,37 @@ namespace Sekai.CPLite
 						string[] parts = text.Split(' ');
 						if (parts.Length > 2)
 						{
-							CPLLimits.ElementsOverride = int.Parse(parts[1]);
-							CPLLimits.TextOverride = int.Parse(parts[2]);
+							CPLimits.ElementsOverride = int.Parse(parts[1]);
+							CPLimits.TextOverride = int.Parse(parts[2]);
 						}
 						var input = FindObjectOfType<CustomProfile.EditTextParameterViewController>();
 						var field = typeof(CustomProfile.EditTextParameterViewController).GetField("inputField", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
 						var inputField = input != null ? field?.GetValue(input) as UI.CustomInputFieldTextMesh : null;
-						Debug.Log($"[CPLTestHook] limits elements={CustomProfile.CustomProfileUtility.MaxPlaceContentCount} text={CPLLimits.TextLength(CPLLimits.GameTextLimit)} openInput={(inputField != null ? inputField.characterLimit.ToString() : "-")}");
+						Debug.Log($"[CPTestHook] limits elements={CustomProfile.CustomProfileUtility.MaxPlaceContentCount} text={CPLimits.TextLength(CPLimits.GameTextLimit)} openInput={(inputField != null ? inputField.characterLimit.ToString() : "-")}");
+						break;
+					}
+					if (text.StartsWith("dumptex "))
+					{
+						// dumptex RESOURCES_PATH: draw a Resources texture through the GPU into DIR\tex.png, to see what its build format did to it.
+						string resPath = text.Substring(8).Trim();
+						Texture2D tex = Resources.Load<Texture2D>(resPath);
+						if (tex == null)
+						{
+							Debug.Log("[CPTestHook] dumptex not found " + resPath);
+							break;
+						}
+						RenderTexture rt = RenderTexture.GetTemporary(tex.width, tex.height, 0, RenderTextureFormat.ARGB32);
+						Graphics.Blit(tex, rt);
+						RenderTexture previous = RenderTexture.active;
+						RenderTexture.active = rt;
+						Texture2D copy = new Texture2D(tex.width, tex.height, TextureFormat.RGBA32, false);
+						copy.ReadPixels(new Rect(0, 0, tex.width, tex.height), 0, 0);
+						copy.Apply();
+						RenderTexture.active = previous;
+						RenderTexture.ReleaseTemporary(rt);
+						File.WriteAllBytes(Path.Combine(directory, "tex.png"), copy.EncodeToPNG());
+						Destroy(copy);
+						Debug.Log($"[CPTestHook] dumptex {resPath} {tex.width}x{tex.height} format={tex.format}");
 						break;
 					}
 					if (text == "edittext")
@@ -142,7 +166,7 @@ namespace Sekai.CPLite
 								target = content;
 							}
 						}
-						Debug.Log($"[CPLTestHook] edittext editor={(editor != null)} elements={(editor != null ? editor.PlacedContentCount : -1)} text={(target != null)}");
+						Debug.Log($"[CPTestHook] edittext editor={(editor != null)} elements={(editor != null ? editor.PlacedContentCount : -1)} text={(target != null)}");
 						if (target != null)
 						{
 							editor.SelectEditTarget(target, false, false);
@@ -157,7 +181,7 @@ namespace Sekai.CPLite
 						ScreenLayerTouchEffect layer = FindObjectOfType<ScreenLayerTouchEffect>();
 						System.Reflection.MethodInfo play = typeof(ScreenLayerTouchEffect).GetMethod("PlayTapEffect", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
 						play?.Invoke(layer, new object[] { 0, new Vector3(float.Parse(xy[1]), Screen.height - float.Parse(xy[2]), 0f) });
-						Debug.Log($"[CPLTestHook] tap layer={(layer != null)} method={(play != null)}");
+						Debug.Log($"[CPTestHook] tap layer={(layer != null)} method={(play != null)}");
 						break;
 					}
 					if (text.StartsWith("invoke "))
@@ -181,7 +205,7 @@ namespace Sekai.CPLite
 									break;
 								}
 							}
-							Debug.Log($"[CPLTestHook] invoke {parts[1]}.{parts[2]} found={m != null}");
+							Debug.Log($"[CPTestHook] invoke {parts[1]}.{parts[2]} found={m != null}");
 							if (m != null)
 							{
 								Type argType = hasArg ? m.GetParameters()[0].ParameterType : null;
@@ -192,7 +216,7 @@ namespace Sekai.CPLite
 						}
 						break;
 					}
-					Debug.Log("[CPLTestHook] unknown command " + text);
+					Debug.Log("[CPTestHook] unknown command " + text);
 					break;
 				}
 			}
@@ -211,7 +235,7 @@ namespace Sekai.CPLite
 			var es = UnityEngine.EventSystems.EventSystem.current;
 			if (es == null)
 			{
-				Debug.Log("[CPLTestHook] click: no EventSystem");
+				Debug.Log("[CPTestHook] click: no EventSystem");
 				return;
 			}
 			var data = new UnityEngine.EventSystems.PointerEventData(es) { position = new Vector2(x, Screen.height - y), button = UnityEngine.EventSystems.PointerEventData.InputButton.Left };
@@ -219,7 +243,7 @@ namespace Sekai.CPLite
 			es.RaycastAll(data, hits);
 			if (hits.Count == 0)
 			{
-				Debug.Log($"[CPLTestHook] click {x},{y}: nothing hit");
+				Debug.Log($"[CPTestHook] click {x},{y}: nothing hit");
 				return;
 			}
 			GameObject target = hits[0].gameObject;
@@ -238,7 +262,7 @@ namespace Sekai.CPLite
 			{
 				UnityEngine.EventSystems.ExecuteEvents.Execute(click, data, UnityEngine.EventSystems.ExecuteEvents.pointerClickHandler);
 			}
-			Debug.Log($"[CPLTestHook] click {x},{y}: hit={NodePath(target.transform)} down={(down ? down.name : "-")} click={(click ? click.name : "-")}");
+			Debug.Log($"[CPTestHook] click {x},{y}: hit={NodePath(target.transform)} down={(down ? down.name : "-")} click={(click ? click.name : "-")}");
 		}
 
 		/// <summary>Logs every shader drawn by active UI graphics and renderers; unsupported ones first.</summary>
@@ -287,7 +311,7 @@ namespace Sekai.CPLite
 			keys.Sort((a, b) => (b.Contains("UNSUPPORTED") ? 1 : 0) - (a.Contains("UNSUPPORTED") ? 1 : 0));
 			foreach (string k in keys)
 			{
-				Debug.Log($"[CPLTestHook] shader {k} | {seen[k]}");
+				Debug.Log($"[CPTestHook] shader {k} | {seen[k]}");
 			}
 		}
 
@@ -324,7 +348,7 @@ namespace Sekai.CPLite
 			File.WriteAllBytes(Path.Combine(directory, name + ".png"), texture.EncodeToPNG());
 			Destroy(texture);
 			string info = $"{w}x{h} frame={Time.frameCount} repaints={repaints} focused={Application.isFocused}";
-			Debug.Log("[CPLTestHook] " + name + " " + info);
+			Debug.Log("[CPTestHook] " + name + " " + info);
 			File.WriteAllText(Path.Combine(directory, name + ".done"), info);
 		}
 	}

@@ -2,9 +2,9 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 
-namespace Sekai.CPLite
+namespace Sekai.CPEditor
 {
-	public enum CPLIcon
+	public enum CPIcon
 	{
 		None, Back, Pencil, Camera, List, Record, Eye, EyeOff, Play, Pause, StepBack, StepForward, ChapterPrev, ChapterNext,
 		KeyPrev, KeyNext, KeyAdd, Undo, Redo, Copy, Paste, Trash, ZoomOut, ZoomIn, Fit, ChevronUp, ChevronDown, ChevronLeft,
@@ -15,7 +15,7 @@ namespace Sekai.CPLite
 	/// Line icons on a 24-unit grid (the shapes of the mockup's SVGs), rasterised at the screen's pixel size so they
 	/// stay sharp at any GUI scale. White with alpha; the caller tints them.
 	/// </summary>
-	public static class CPLIcons
+	public static class CPIcons
 	{
 		private const float Grid = 24f;
 		private const float StrokeHalfWidth = 0.9f;
@@ -24,12 +24,12 @@ namespace Sekai.CPLite
 		private static Glyph[] glyphs;
 
 		/// <summary>Draws the icon <paramref name="size"/> GUI units square, centred in <paramref name="rect"/>.</summary>
-		public static void Draw(Rect rect, CPLIcon icon, Color color, float size = 18f)
+		public static void Draw(Rect rect, CPIcon icon, Color color, float size = 18f)
 		{
-			if (icon == CPLIcon.None || Event.current.type != EventType.Repaint) return;
-			Color tint = CPLGui.Tint(color);
+			if (icon == CPIcon.None || Event.current.type != EventType.Repaint) return;
+			Color tint = CPGui.Tint(color);
 			if (tint.a <= 0.002f) return;
-			float scale = CPLGui.Scale;
+			float scale = CPGui.Scale;
 			int px = Mathf.Clamp(Mathf.RoundToInt(size * scale), 6, 256);
 			float side = px / scale;
 			// On the device pixel grid, so a texel lands on a pixel.
@@ -38,7 +38,7 @@ namespace Sekai.CPLite
 			GUI.DrawTexture(new Rect(x, y, side, side), Get(icon, px), ScaleMode.StretchToFill, true, 0f, tint, 0f, 0f);
 		}
 
-		public static Texture2D Get(CPLIcon icon, int px)
+		public static Texture2D Get(CPIcon icon, int px)
 		{
 			int key = (int)icon * 1024 + px;
 			if (cache.TryGetValue(key, out Texture2D tex) && tex != null) return tex;
@@ -121,41 +121,41 @@ namespace Sekai.CPLite
 
 		private static Glyph[] Build()
 		{
-			var g = new Glyph[Enum.GetValues(typeof(CPLIcon)).Length];
-			g[(int)CPLIcon.Back] = new Glyph().Line(15, 5, 8, 12, 15, 19);
-			g[(int)CPLIcon.ChevronLeft] = new Glyph().Line(15, 6, 9, 12, 15, 18);
-			g[(int)CPLIcon.ChevronRight] = new Glyph().Line(9, 6, 15, 12, 9, 18);
-			g[(int)CPLIcon.ChevronUp] = new Glyph().Line(6, 15, 12, 9, 18, 15);
-			g[(int)CPLIcon.ChevronDown] = new Glyph().Line(6, 9, 12, 15, 18, 9);
-			g[(int)CPLIcon.Pencil] = new Glyph().Closed(4, 20, 8, 20, 19, 9, 15, 5, 4, 16).Line(13, 7, 17, 11);
-			g[(int)CPLIcon.Camera] = new Glyph().RoundRect(3, 7, 13, 10, 2).Closed(16, 11, 21, 8, 21, 16, 16, 13);
-			g[(int)CPLIcon.List] = new Glyph().Line(9, 6, 20, 6).Line(9, 12, 20, 12).Line(9, 18, 20, 18)
+			var g = new Glyph[Enum.GetValues(typeof(CPIcon)).Length];
+			g[(int)CPIcon.Back] = new Glyph().Line(15, 5, 8, 12, 15, 19);
+			g[(int)CPIcon.ChevronLeft] = new Glyph().Line(15, 6, 9, 12, 15, 18);
+			g[(int)CPIcon.ChevronRight] = new Glyph().Line(9, 6, 15, 12, 9, 18);
+			g[(int)CPIcon.ChevronUp] = new Glyph().Line(6, 15, 12, 9, 18, 15);
+			g[(int)CPIcon.ChevronDown] = new Glyph().Line(6, 9, 12, 15, 18, 9);
+			g[(int)CPIcon.Pencil] = new Glyph().Closed(4, 20, 8, 20, 19, 9, 15, 5, 4, 16).Line(13, 7, 17, 11);
+			g[(int)CPIcon.Camera] = new Glyph().RoundRect(3, 7, 13, 10, 2).Closed(16, 11, 21, 8, 21, 16, 16, 13);
+			g[(int)CPIcon.List] = new Glyph().Line(9, 6, 20, 6).Line(9, 12, 20, 12).Line(9, 18, 20, 18)
 				.Disc(4.5f, 6, 1.2f).Disc(4.5f, 12, 1.2f).Disc(4.5f, 18, 1.2f);
-			g[(int)CPLIcon.Record] = new Glyph().Ring(12, 12, 8).Disc(12, 12, 3);
-			g[(int)CPLIcon.Eye] = new Glyph().Quad(2, 12, 12, 2, 22, 12).Quad(2, 12, 12, 22, 22, 12).Ring(12, 12, 3);
-			g[(int)CPLIcon.EyeOff] = new Glyph().Quad(2, 12, 12, 2, 22, 12).Quad(2, 12, 12, 22, 22, 12).Line(4, 4, 20, 20);
-			g[(int)CPLIcon.Play] = new Glyph().Fill(8, 5, 19, 12, 8, 19);
-			g[(int)CPLIcon.Pause] = new Glyph().Fill(7, 5, 10, 5, 10, 19, 7, 19).Fill(14, 5, 17, 5, 17, 19, 14, 19);
-			g[(int)CPLIcon.StepBack] = new Glyph().Line(13, 6, 7, 12, 13, 18).Line(17, 6, 17, 18);
-			g[(int)CPLIcon.StepForward] = new Glyph().Line(11, 6, 17, 12, 11, 18).Line(7, 6, 7, 18);
-			g[(int)CPLIcon.ChapterPrev] = new Glyph().Line(6, 5, 6, 19).Fill(19, 5, 9, 12, 19, 19);
-			g[(int)CPLIcon.ChapterNext] = new Glyph().Line(18, 5, 18, 19).Fill(5, 5, 15, 12, 5, 19);
-			g[(int)CPLIcon.KeyPrev] = new Glyph().Line(3, 12, 10, 12).Line(6, 9, 3, 12, 6, 15).Closed(16, 7, 21, 12, 16, 17, 11, 12);
-			g[(int)CPLIcon.KeyNext] = g[(int)CPLIcon.KeyPrev].Mirror();
-			g[(int)CPLIcon.KeyAdd] = new Glyph().Closed(11, 4, 16, 9, 11, 14, 6, 9).Line(18, 15, 18, 21).Line(15, 18, 21, 18);
-			g[(int)CPLIcon.Undo] = new Glyph().Line(9, 14, 4, 9, 9, 4).Line(4, 9, 14, 9).Arc(14, 15, 6, -90f, 90f).Line(14, 21, 11, 21);
-			g[(int)CPLIcon.Redo] = g[(int)CPLIcon.Undo].Mirror();
-			g[(int)CPLIcon.Copy] = new Glyph().RoundRect(8, 8, 12, 12, 2).Line(16, 8, 16, 5.5f, 14.5f, 4, 5.5f, 4, 4, 5.5f, 4, 14.5f, 5.5f, 16, 8, 16);
-			g[(int)CPLIcon.Paste] = new Glyph().RoundRect(6, 5, 12, 16, 2).Line(9, 5, 9, 3, 15, 3, 15, 5);
-			g[(int)CPLIcon.Trash] = new Glyph().Line(4, 7, 20, 7).Line(9, 7, 9, 4, 15, 4, 15, 7).Line(6, 7, 7, 20, 17, 20, 18, 7);
-			g[(int)CPLIcon.ZoomOut] = new Glyph().Ring(11, 11, 6).Line(8.5f, 11, 13.5f, 11).Line(20, 20, 15.5f, 15.5f);
-			g[(int)CPLIcon.ZoomIn] = new Glyph().Ring(11, 11, 6).Line(8.5f, 11, 13.5f, 11).Line(11, 8.5f, 11, 13.5f).Line(20, 20, 15.5f, 15.5f);
-			g[(int)CPLIcon.Fit] = new Glyph().Line(4, 9, 4, 4, 9, 4).Line(20, 9, 20, 4, 15, 4).Line(4, 15, 4, 20, 9, 20).Line(20, 15, 20, 20, 15, 20);
-			g[(int)CPLIcon.Close] = new Glyph().Line(6, 6, 18, 18).Line(18, 6, 6, 18);
-			g[(int)CPLIcon.Folder] = new Glyph().Closed(3, 6.5f, 9, 6.5f, 11, 9, 21, 9, 21, 19, 3, 19);
-			g[(int)CPLIcon.Plus] = new Glyph().Line(12, 5, 12, 19).Line(5, 12, 19, 12);
-			g[(int)CPLIcon.Check] = new Glyph().Line(5, 12.5f, 10, 17, 19, 7);
-			g[(int)CPLIcon.Diamond] = new Glyph().Fill(12, 2.5f, 21.5f, 12, 12, 21.5f, 2.5f, 12);
+			g[(int)CPIcon.Record] = new Glyph().Ring(12, 12, 8).Disc(12, 12, 3);
+			g[(int)CPIcon.Eye] = new Glyph().Quad(2, 12, 12, 2, 22, 12).Quad(2, 12, 12, 22, 22, 12).Ring(12, 12, 3);
+			g[(int)CPIcon.EyeOff] = new Glyph().Quad(2, 12, 12, 2, 22, 12).Quad(2, 12, 12, 22, 22, 12).Line(4, 4, 20, 20);
+			g[(int)CPIcon.Play] = new Glyph().Fill(8, 5, 19, 12, 8, 19);
+			g[(int)CPIcon.Pause] = new Glyph().Fill(7, 5, 10, 5, 10, 19, 7, 19).Fill(14, 5, 17, 5, 17, 19, 14, 19);
+			g[(int)CPIcon.StepBack] = new Glyph().Line(13, 6, 7, 12, 13, 18).Line(17, 6, 17, 18);
+			g[(int)CPIcon.StepForward] = new Glyph().Line(11, 6, 17, 12, 11, 18).Line(7, 6, 7, 18);
+			g[(int)CPIcon.ChapterPrev] = new Glyph().Line(6, 5, 6, 19).Fill(19, 5, 9, 12, 19, 19);
+			g[(int)CPIcon.ChapterNext] = new Glyph().Line(18, 5, 18, 19).Fill(5, 5, 15, 12, 5, 19);
+			g[(int)CPIcon.KeyPrev] = new Glyph().Line(3, 12, 10, 12).Line(6, 9, 3, 12, 6, 15).Closed(16, 7, 21, 12, 16, 17, 11, 12);
+			g[(int)CPIcon.KeyNext] = g[(int)CPIcon.KeyPrev].Mirror();
+			g[(int)CPIcon.KeyAdd] = new Glyph().Closed(11, 4, 16, 9, 11, 14, 6, 9).Line(18, 15, 18, 21).Line(15, 18, 21, 18);
+			g[(int)CPIcon.Undo] = new Glyph().Line(9, 14, 4, 9, 9, 4).Line(4, 9, 14, 9).Arc(14, 15, 6, -90f, 90f).Line(14, 21, 11, 21);
+			g[(int)CPIcon.Redo] = g[(int)CPIcon.Undo].Mirror();
+			g[(int)CPIcon.Copy] = new Glyph().RoundRect(8, 8, 12, 12, 2).Line(16, 8, 16, 5.5f, 14.5f, 4, 5.5f, 4, 4, 5.5f, 4, 14.5f, 5.5f, 16, 8, 16);
+			g[(int)CPIcon.Paste] = new Glyph().RoundRect(6, 5, 12, 16, 2).Line(9, 5, 9, 3, 15, 3, 15, 5);
+			g[(int)CPIcon.Trash] = new Glyph().Line(4, 7, 20, 7).Line(9, 7, 9, 4, 15, 4, 15, 7).Line(6, 7, 7, 20, 17, 20, 18, 7);
+			g[(int)CPIcon.ZoomOut] = new Glyph().Ring(11, 11, 6).Line(8.5f, 11, 13.5f, 11).Line(20, 20, 15.5f, 15.5f);
+			g[(int)CPIcon.ZoomIn] = new Glyph().Ring(11, 11, 6).Line(8.5f, 11, 13.5f, 11).Line(11, 8.5f, 11, 13.5f).Line(20, 20, 15.5f, 15.5f);
+			g[(int)CPIcon.Fit] = new Glyph().Line(4, 9, 4, 4, 9, 4).Line(20, 9, 20, 4, 15, 4).Line(4, 15, 4, 20, 9, 20).Line(20, 15, 20, 20, 15, 20);
+			g[(int)CPIcon.Close] = new Glyph().Line(6, 6, 18, 18).Line(18, 6, 6, 18);
+			g[(int)CPIcon.Folder] = new Glyph().Closed(3, 6.5f, 9, 6.5f, 11, 9, 21, 9, 21, 19, 3, 19);
+			g[(int)CPIcon.Plus] = new Glyph().Line(12, 5, 12, 19).Line(5, 12, 19, 12);
+			g[(int)CPIcon.Check] = new Glyph().Line(5, 12.5f, 10, 17, 19, 7);
+			g[(int)CPIcon.Diamond] = new Glyph().Fill(12, 2.5f, 21.5f, 12, 12, 21.5f, 2.5f, 12);
 			return g;
 		}
 

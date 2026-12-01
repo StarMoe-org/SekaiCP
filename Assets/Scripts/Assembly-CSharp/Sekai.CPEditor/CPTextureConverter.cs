@@ -5,9 +5,9 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
 
-namespace Sekai.CPLite
+namespace Sekai.CPEditor
 {
-	public static partial class CPLBundlePatcher
+	public static partial class CPBundlePatcher
 	{
 		[DllImport("vltex", CallingConvention = CallingConvention.Cdecl)]
 		private static extern int vltex_transcode(byte[] src, long srcLen, int width, int height, int mipCount, int imageCount,

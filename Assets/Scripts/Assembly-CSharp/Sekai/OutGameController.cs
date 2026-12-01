@@ -306,11 +306,11 @@ namespace Sekai
 			ScreenManager.Instance.ShowBackground(global::Sekai.ScreenLayerBackground.BackgroundType.Common);
 			ScreenManager.Instance.ClearScreenStack();
 			ScreenManager.Instance.ChangeUIScreen(MenuScreenType.CustomProfileSelect);
-			global::Sekai.GetAnotherProfileResponse another = global::Sekai.CPLite.CPLBootDashboard.PendingAnotherProfile;
+			global::Sekai.GetAnotherProfileResponse another = global::Sekai.CPEditor.CPBootDashboard.PendingAnotherProfile;
 			if (another != null)
 			{
 				// Another player's profile from the start panel, shown the way the profile screen shows it.
-				global::Sekai.CPLite.CPLBootDashboard.PendingAnotherProfile = null;
+				global::Sekai.CPEditor.CPBootDashboard.PendingAnotherProfile = null;
 				global::Sekai.CustomProfile.ProfileCardGroup group = global::Sekai.CustomProfile.CustomProfileUtility.GetCardGroupData(string.Empty, another.userCustomProfileCards);
 				ScreenManager.Instance.BootArgObject = new global::Sekai.CustomProfile.ScreenLayerCustomProfileViewer.BootArgs(another, group, 0);
 				ScreenManager.Instance.AddScreen(MenuScreenType.CustomProfileViewer);

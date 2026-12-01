@@ -968,7 +968,7 @@ namespace Sekai.CustomProfile
 			try
 			{
 				// SekaiCP: saved as PNG under Pictures/SekaiCP instead of the phone gallery.
-				string path = global::Sekai.CPLite.CPLStore.SavePicture(texture.EncodeToPNG());
+				string path = global::Sekai.CPEditor.CPStore.SavePicture(texture.EncodeToPNG());
 				global::UnityEngine.Debug.Log("[SekaiCP] card picture saved: " + path);
 				screenShotEffect.Play(texture, () =>
 				{

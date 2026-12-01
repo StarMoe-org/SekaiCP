@@ -4,13 +4,13 @@ using System.Linq;
 using Sekai.CustomProfile;
 using UnityEngine;
 
-namespace Sekai.CPLite
+namespace Sekai.CPEditor
 {
 	/// <summary>
 	/// A "everything maxed" account built from master data, in the shape of a captured suite/user.
 	/// Only the fields that have no single maximum come from <see cref="Options"/>.
 	/// </summary>
-	public static class CPLMock
+	public static class CPMock
 	{
 		[Serializable]
 		public class Options

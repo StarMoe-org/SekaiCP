@@ -5,7 +5,7 @@ using System.Linq;
 using Sekai.CustomProfile;
 using UnityEngine;
 
-namespace Sekai.CPLite
+namespace Sekai.CPEditor
 {
 	/// <summary>
 	/// SekaiCP has no game server. This store plays the server's part for the custom profile:
@@ -13,7 +13,7 @@ namespace Sekai.CPLite
 	/// applies each custom profile request the way the server answers it (a partial SuiteUser
 	/// passed to UserDataManager.UpdateAll), and keeps everything on disk.
 	/// </summary>
-	public static class CPLStore
+	public static class CPStore
 	{
 		public const int MaxCardCount = 999;
 
@@ -55,7 +55,7 @@ namespace Sekai.CPLite
 			}
 			catch (Exception e)
 			{
-				Debug.LogError("[CPLStore] saved data unreadable: " + e);
+				Debug.LogError("[CPStore] saved data unreadable: " + e);
 				return false;
 			}
 		}

@@ -34,7 +34,7 @@ namespace Sekai.CustomProfile
 
 		public const int MAX_GROUP_COUNT = 10;
 
-		public const int MAX_CARD_COUNT = global::Sekai.CPLite.CPLStore.MaxCardCount;
+		public const int MAX_CARD_COUNT = global::Sekai.CPEditor.CPStore.MaxCardCount;
 
 		public const float BASE_ATLAS_SIZE = 3000f;
 
@@ -93,8 +93,8 @@ namespace Sekai.CustomProfile
 
 		private static int masterMaxPlaceContentCount;
 
-		/// <summary>The master config value unless the start panel sets another (CPLLimits).</summary>
-		public static int MaxPlaceContentCount => global::Sekai.CPLite.CPLLimits.Elements(masterMaxPlaceContentCount);
+		/// <summary>The master config value unless the start panel sets another (CPLimits).</summary>
+		public static int MaxPlaceContentCount => global::Sekai.CPEditor.CPLimits.Elements(masterMaxPlaceContentCount);
 
 		public static string CacheDirectoryPath => global::UnityEngine.Application.temporaryCachePath + "/custom_profile";
 
@@ -2323,37 +2323,37 @@ namespace Sekai.CustomProfile
 		{
 			// SekaiCP: no server, the local store answers.
 			await global::Cysharp.Threading.Tasks.UniTask.Yield();
-			return global::Sekai.CPLite.CPLStore.SaveCard(profileId, cardId, cardData, thumbnailData);
+			return global::Sekai.CPEditor.CPStore.SaveCard(profileId, cardId, cardData, thumbnailData);
 		}
 
 		public static async global::Cysharp.Threading.Tasks.UniTask<bool> DeleteCardAPI(int profileId, int cardId)
 		{
 			await global::Cysharp.Threading.Tasks.UniTask.Yield();
-			return global::Sekai.CPLite.CPLStore.DeleteCard(profileId, cardId);
+			return global::Sekai.CPEditor.CPStore.DeleteCard(profileId, cardId);
 		}
 
 		public static async global::Cysharp.Threading.Tasks.UniTask<bool> ChangeProfileNameAPI(int profileId, string name)
 		{
 			await global::Cysharp.Threading.Tasks.UniTask.Yield();
-			return global::Sekai.CPLite.CPLStore.ChangeProfileName(profileId, name);
+			return global::Sekai.CPEditor.CPStore.ChangeProfileName(profileId, name);
 		}
 
 		public static async global::Cysharp.Threading.Tasks.UniTask<bool> ReorderCardAPI(int profileId, global::System.Collections.Generic.List<global::Sekai.CustomProfile.UserCustomProfileCardOrder> orders)
 		{
 			await global::Cysharp.Threading.Tasks.UniTask.Yield();
-			return global::Sekai.CPLite.CPLStore.ReorderCards(profileId, orders);
+			return global::Sekai.CPEditor.CPStore.ReorderCards(profileId, orders);
 		}
 
 		public static async global::Cysharp.Threading.Tasks.UniTask<bool> SaveProfileAPI(int profileId, string name, global::System.Collections.Generic.List<global::Sekai.CustomProfile.UserCustomProfileCardOrder> orders, bool showLoadindicator)
 		{
 			await global::Cysharp.Threading.Tasks.UniTask.Yield();
-			return global::Sekai.CPLite.CPLStore.SaveProfile(profileId, name, orders);
+			return global::Sekai.CPEditor.CPStore.SaveProfile(profileId, name, orders);
 		}
 
 		public static async global::Cysharp.Threading.Tasks.UniTask<bool> SetProfileAPI(int profileId)
 		{
 			await global::Cysharp.Threading.Tasks.UniTask.Yield();
-			return global::Sekai.CPLite.CPLStore.SetProfile(profileId);
+			return global::Sekai.CPEditor.CPStore.SetProfile(profileId);
 		}
 
 		public static global::Sekai.HonorRarityAndSizeSelectDialog OpenHonorRaityAndSizeSelectDialog(global::Sekai.HonorUtility.HonorGroupData groupData, global::System.Action<global::Sekai.HonorUtility.ViewData, global::Sekai.HonorSlot> onSelected)

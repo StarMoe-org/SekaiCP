@@ -94,7 +94,7 @@ namespace Sekai.CustomProfile
 				return;
 			}
 			global::Sekai.ScreenManager.Instance.DisableTapScreen(this);
-			bool saved = global::Sekai.CPLite.CPLStore.ChangeUserName(newName);
+			bool saved = global::Sekai.CPEditor.CPStore.ChangeUserName(newName);
 			await global::Cysharp.Threading.Tasks.UniTask.Yield();
 			global::Sekai.ScreenManager.Instance.EnableTapScreen(this);
 			if (saved)

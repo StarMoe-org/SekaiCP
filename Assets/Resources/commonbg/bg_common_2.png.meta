@@ -62,3 +62,10 @@ TextureImporter:
     textureCompression: 1
     compressionQuality: 50
     overridden: 1
+  - serializedVersion: 3
+    buildTarget: "Standalone"
+    maxTextureSize: 2048
+    textureFormat: 25
+    textureCompression: 1
+    compressionQuality: 100
+    overridden: 1

@@ -1,10 +1,10 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-namespace Sekai.CPLite
+namespace Sekai.CPEditor
 {
-	/// <summary>Shared IMGUI look: physical-size scaling, safe area, CJK font, touch-drag scrolling. The player's drawn controls are in CPLGuiKit.cs.</summary>
-	public static partial class CPLGui
+	/// <summary>Shared IMGUI look: physical-size scaling, safe area, CJK font, touch-drag scrolling. The player's drawn controls are in CPGuiKit.cs.</summary>
+	public static partial class CPGui
 	{
 		private const float DesktopReferenceHeight = 720f;
 		private const float MinVirtualHeight = 360f;
