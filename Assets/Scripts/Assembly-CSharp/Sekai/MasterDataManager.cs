@@ -314,7 +314,7 @@ namespace Sekai
 
 		public static string GetSnippetMasterCachePath()
 		{
-			string text = string.Format("{0}/{1}", global::UnityEngine.Application.persistentDataPath, "p6FeKw3CVfhD2S5E");
+			string text = string.Format("{0}/{1}", global::UnityEngine.Application.temporaryCachePath, "p6FeKw3CVfhD2S5E");
 			if (!global::System.IO.Directory.Exists(text))
 			{
 				global::System.IO.DirectoryInfo directoryInfo = global::System.IO.Directory.CreateDirectory(text);
@@ -322,9 +322,10 @@ namespace Sekai
 			return global::System.IO.Path.Combine(text, "snippets");
 		}
 
+		/// <summary>ReSekai: the snippet files are rebuilt from the JSON master data every start, so they go to temporary storage.</summary>
 		private void CreateCacheDirectory()
 		{
-			storageCachePath = string.Format("{0}/{1}", global::UnityEngine.Application.persistentDataPath, "p6FeKw3CVfhD2S5E");
+			storageCachePath = string.Format("{0}/{1}", global::UnityEngine.Application.temporaryCachePath, "p6FeKw3CVfhD2S5E");
 			if (!global::System.IO.Directory.Exists(storageCachePath))
 			{
 				global::System.IO.DirectoryInfo directoryInfo = global::System.IO.Directory.CreateDirectory(storageCachePath);

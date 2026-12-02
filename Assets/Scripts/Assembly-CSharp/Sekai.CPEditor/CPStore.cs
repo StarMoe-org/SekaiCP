@@ -19,13 +19,13 @@ namespace Sekai.CPEditor
 
 		public static SuiteUser Suite { get; private set; }
 
-		public static string RootDir => Path.Combine(Application.persistentDataPath, "cp_user");
+		public static string RootDir => ReSekai.ReSekaiPaths.User;
 
 		public static string SuitePath => Path.Combine(RootDir, "suite.json");
 
 		public static string ThumbDir => Path.Combine(RootDir, "thumbs");
 
-		public static string PictureDir => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyPictures), "SekaiCP");
+		public static string PictureDir => ReSekai.ReSekaiPaths.Pictures;
 
 		public static bool HasSaved => File.Exists(SuitePath);
 
@@ -389,7 +389,7 @@ namespace Sekai.CPEditor
 
 		// ---------- import / export (same keys as the captured packets) ----------
 
-		public static string WorkDir => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "SekaiCP");
+		public static string WorkDir => ReSekai.ReSekaiPaths.Documents;
 
 		public static string ImportDir => Path.Combine(WorkDir, "import");
 
@@ -398,10 +398,10 @@ namespace Sekai.CPEditor
 		/// <summary>Where the account came from, for the start panel.</summary>
 		public static string SourceLabel
 		{
-			get => PlayerPrefs.GetString("CP_SOURCE", "全满模拟");
+			get => PlayerPrefs.GetString("SOURCE", "全满模拟");
 			set
 			{
-				PlayerPrefs.SetString("CP_SOURCE", value ?? string.Empty);
+				PlayerPrefs.SetString("SOURCE", value ?? string.Empty);
 				PlayerPrefs.Save();
 			}
 		}

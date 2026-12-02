@@ -230,7 +230,8 @@ namespace Sekai
 		private void CreateCachePath()
 		{
 			cacheStorage = global::UnityEngine.Application.persistentDataPath;
-			cacheStoragePath = cacheStorage + "/data";
+			// ReSekai: the bundle files live in the cache shared by all apps; this app's list of them stays in its own folder.
+			cacheStoragePath = global::ReSekai.ReSekaiPaths.Bundles;
 		}
 
 		private void InitLocalPaths()
@@ -240,7 +241,8 @@ namespace Sekai
 			{
 				global::CP.FileUtility.CreateDirectory(cacheStoragePath);
 			}
-			clientAssetBundleInfoPath = global::System.IO.Path.Combine(cacheStoragePath, assetBundleInfoName);
+			global::System.IO.Directory.CreateDirectory(global::ReSekai.ReSekaiPaths.BundleIndex);
+			clientAssetBundleInfoPath = global::System.IO.Path.Combine(global::ReSekai.ReSekaiPaths.BundleIndex, assetBundleInfoName);
 		}
 
 		private static string CombineUrl(string baseUrl, string segment)
@@ -320,10 +322,12 @@ namespace Sekai
 				updateMetaQueue.Clear();
 				accessBundles.Clear();
 				global::CP.SingletonMonoBehaviour<global::Sekai.AssetBundleMetaManager>.Instance.ClearCache();
-				if (global::System.IO.Directory.Exists(cacheStoragePath))
+				// ReSekai: forget this app's list only; the shared files are removed by ReSekaiCache.Clean.
+				if (global::System.IO.Directory.Exists(global::ReSekai.ReSekaiPaths.BundleIndex))
 				{
-					global::CP.FileUtility.DeleteDirectory(cacheStoragePath, sw: true);
+					global::CP.FileUtility.DeleteDirectory(global::ReSekai.ReSekaiPaths.BundleIndex, sw: true);
 				}
+				global::System.IO.Directory.CreateDirectory(global::ReSekai.ReSekaiPaths.BundleIndex);
 			}
 			catch (global::System.Exception exception)
 			{
@@ -777,7 +781,7 @@ namespace Sekai
 
 		private static string GetResourceListCachePath(string version)
 		{
-			return global::System.IO.Path.Combine(global::UnityEngine.Application.persistentDataPath, "cp_manifest", version + ".bin");
+			return global::System.IO.Path.Combine(global::ReSekai.ReSekaiPaths.Manifest, version + ".bin");
 		}
 
 		/// <summary>The manifest of the last sync stays on disk so downloaded lives can be opened without network.</summary>
@@ -785,16 +789,10 @@ namespace Sekai
 		{
 			try
 			{
+				// ReSekai: shared by all apps, which may be on other versions: keep the newest few.
 				string path = GetResourceListCachePath(version);
-				string directory = global::System.IO.Path.GetDirectoryName(path);
-				global::System.IO.Directory.CreateDirectory(directory);
-				string temp = path + ".tmp";
-				global::System.IO.File.WriteAllBytes(temp, encrypted);
-				foreach (string old in global::System.IO.Directory.GetFiles(directory, "*.bin"))
-				{
-					global::System.IO.File.Delete(old);
-				}
-				global::System.IO.File.Move(temp, path);
+				global::ReSekai.ReSekaiCache.WriteAllBytes(path, encrypted, replace: true);
+				global::ReSekai.ReSekaiCache.KeepNewest(global::System.IO.Path.GetDirectoryName(path), 3, path, pattern: "*.bin");
 			}
 			catch (global::System.IO.IOException exception)
 			{
@@ -869,6 +867,9 @@ namespace Sekai
 				list.Add(value.bundleName);
 				categoryResourceMap.Add(value.category, list);
 			}
+			// ReSekai: once per run, remove old versions from the shared cache.
+			global::ReSekai.ReSekaiCache.SweepOldVersions(global::System.Linq.Enumerable.Select(serverAssetBundleInfo.bundles.Values,
+				e => global::ReSekai.ReSekaiPaths.BundleFile(e.cacheDirectoryName, e.cacheFileName, e.hash, e.crc)));
 		}
 
 		public int InitCategoryDownloadInfo(global::System.Collections.Generic.List<string> categoryNames, global::System.Collections.Generic.List<string> bundleNames = null)
@@ -1229,7 +1230,42 @@ namespace Sekai
 			return list;
 		}
 
+		/// <summary>
+		/// ReSekai: the bundle files are shared by all apps. A version another app has stored already is taken over instead
+		/// of downloaded, and a file that is gone (cache cleaned) is downloaded again although this app's list has it.
+		/// </summary>
 		public bool CheckNeedsDownload(string bundleName)
+		{
+			if (!serverAssetBundleInfo.bundles.ContainsKey(bundleName))
+			{
+				return false;
+			}
+			if (!CheckNeedsDownloadCore(bundleName))
+			{
+				if (!clientAssetBundleInfo.bundles.TryGetValue(bundleName, out AssetBundleElement have) || have.isBuiltin
+					|| global::System.IO.File.Exists(GetStorageAssetBundleName(bundleName)))
+				{
+					return false;
+				}
+			}
+			if (serverAssetBundleInfo.bundles.TryGetValue(bundleName, out AssetBundleElement server) && !server.isBuiltin
+				&& global::ReSekai.ReSekaiCache.IsComplete(GetServerInfoAssetBundleName(bundleName), server.fileSize))
+			{
+				if (clientAssetBundleInfo.bundles.ContainsKey(bundleName))
+				{
+					clientAssetBundleInfo.bundles[bundleName].Copy(server);
+				}
+				else
+				{
+					clientAssetBundleInfo.bundles.Add(bundleName, new AssetBundleElement(server));
+				}
+				isClientInfoDirty = true;
+				return false;
+			}
+			return true;
+		}
+
+		private bool CheckNeedsDownloadCore(string bundleName)
 		{
 			if (serverAssetBundleInfo.bundles.ContainsKey(bundleName))
 			{
@@ -1603,7 +1639,9 @@ namespace Sekai
 				string url = CreateDownloadUrl(bundleName, isRetry) + string.Format("?t={0}", global::System.DateTime.Now.ToString("yyyyMMddHHmmss"));
 				string serverInfoAssetBundleName = GetServerInfoAssetBundleName(bundleName);
 				CreateAssetBundleCacheDirectory(serverAssetBundleInfo.bundles[bundleName].cacheDirectoryName);
-				AssetBundleDownloadHandler donwloadHandler = new AssetBundleDownloadHandler(fileSize: (int)serverAssetBundleInfo.bundles[bundleName].fileSize, path: serverInfoAssetBundleName, buffer: downloadTempBuffer);
+				// ReSekai: written under a temporary name, the shared folder may get the same file from another app meanwhile.
+				string downloadTemp = global::ReSekai.ReSekaiCache.TempFor(serverInfoAssetBundleName);
+				AssetBundleDownloadHandler donwloadHandler = new AssetBundleDownloadHandler(fileSize: (int)serverAssetBundleInfo.bundles[bundleName].fileSize, path: downloadTemp, buffer: downloadTempBuffer);
 				www.Get(url, donwloadHandler, downloadRequestHeaders);
 				www.SendRequest();
 				yield return StartCoroutine(www.WaitForResponseForAssetBundle(OnDownloadProgress));
@@ -1612,6 +1650,14 @@ namespace Sekai
 					yield return StartCoroutine(donwloadHandler.WaitComplete());
 				}
 				donwloadHandler.Close();
+				if (www.ResultInfo.HttpStatus == global::CP.HttpResult.Status.Success && donwloadHandler.Status == AssetBundleDownloadHandler.WriteStatus.Succcess)
+				{
+					global::ReSekai.ReSekaiCache.Commit(downloadTemp, serverInfoAssetBundleName);
+				}
+				else
+				{
+					global::ReSekai.ReSekaiCache.TryDelete(downloadTemp);
+				}
 				if (parallelDLControlState == ParallelDownloadControlStatus.WaitForError)
 				{
 					while (true)
@@ -1820,7 +1866,7 @@ namespace Sekai
 		}
 
 		/// <summary>Downloads or desktop conversions are still running, so a slow first load is not a failure yet.</summary>
-		public bool IsOnDemandBusy => OnDemandCount > 0 || global::Sekai.CPEditor.CPBundlePatcher.PreparingCount > 0;
+		public bool IsOnDemandBusy => OnDemandCount > 0 || global::ReSekai.ReSekaiBundlePatcher.PreparingCount > 0;
 
 		/// <summary>The bundle and its dependencies that are in the manifest but not on disk.</summary>
 		public global::System.Collections.Generic.List<string> GetOnDemandTargets(string bundleName)
@@ -1964,7 +2010,7 @@ namespace Sekai
 			}
 			try
 			{
-				string part = path + ".part";
+				string part = global::ReSekai.ReSekaiCache.TempFor(path);
 				for (int attempt = 1; ; attempt++)
 				{
 					try
@@ -1984,11 +2030,8 @@ namespace Sekai
 								}
 							}
 						}
-						if (global::System.IO.File.Exists(path))
-						{
-							global::System.IO.File.Delete(path);
-						}
-						global::System.IO.File.Move(part, path);
+						// ReSekai: another app may have stored the same file meanwhile.
+						global::ReSekai.ReSekaiCache.Commit(part, path);
 						return;
 					}
 					catch (global::System.Exception) when (attempt < 3)
@@ -2044,7 +2087,7 @@ namespace Sekai
 				if (!clientAssetBundleInfo.bundles[bundleName].isBuiltin)
 				{
 					// Desktop texture conversion of a big bundle takes long: do it on a worker thread, then open the converted copy.
-					global::System.Threading.Tasks.Task prepare = global::Sekai.CPEditor.CPBundlePatcher.PrepareInBackground(dataPath);
+					global::System.Threading.Tasks.Task prepare = global::ReSekai.ReSekaiBundlePatcher.PrepareInBackground(dataPath);
 					while (!prepare.IsCompleted)
 					{
 						yield return null;
@@ -2078,7 +2121,7 @@ namespace Sekai
 				}
 				else
 				{
-					abStream = global::Sekai.CPEditor.CPBundlePatcher.OpenBundleStream(path);
+					abStream = global::ReSekai.ReSekaiBundlePatcher.OpenBundleStream(path);
 					bRequest = global::UnityEngine.AssetBundle.LoadFromStreamAsync(abStream, 0u, readBufferSize);
 					yield return bRequest;
 				}
@@ -2092,7 +2135,7 @@ namespace Sekai
 				{
 					global::CP.LogUtility.LogError("[LoadAssetAsync]Failed to load AssetBundle!");
 					assetBundleResource.Unload(unloadLoadedAsset: true);
-					if (!element.isBuiltin && !global::Sekai.CPEditor.CPBundlePatcher.IsPatchFailure(dataPath))
+					if (!element.isBuiltin && !global::ReSekai.ReSekaiBundlePatcher.IsPatchFailure(dataPath))
 					{
 						DeleteBundle(bundleName);
 						global::CP.LogUtility.LogError("[LoadAssetBundle]Delete Cache:" + bundleName);
@@ -2168,7 +2211,7 @@ namespace Sekai
 						}
 						if (!assetBundleElement.isBuiltin)
 						{
-							stream = global::Sekai.CPEditor.CPBundlePatcher.OpenBundleStream(storageAssetBundleName);
+							stream = global::ReSekai.ReSekaiBundlePatcher.OpenBundleStream(storageAssetBundleName);
 							assetBundle = global::UnityEngine.AssetBundle.LoadFromStream(stream, 0u, readBufferSize);
 						}
 						else
@@ -2179,7 +2222,7 @@ namespace Sekai
 					}
 					else
 					{
-						stream = global::Sekai.CPEditor.CPBundlePatcher.OpenBundleStream(storageAssetBundleName);
+						stream = global::ReSekai.ReSekaiBundlePatcher.OpenBundleStream(storageAssetBundleName);
 						assetBundle = global::UnityEngine.AssetBundle.LoadFromStream(stream, 0u, readBufferSize);
 					}
 					assetBundleResource = new AssetBundleResource();
@@ -2191,7 +2234,7 @@ namespace Sekai
 					{
 						global::CP.LogUtility.LogError("[LoadAssetBundle]Failed to load AssetBundle!");
 						assetBundleResource.Unload(unloadLoadedAsset: true);
-						if (!assetBundleElement.isBuiltin && !global::Sekai.CPEditor.CPBundlePatcher.IsPatchFailure(storageAssetBundleName))
+						if (!assetBundleElement.isBuiltin && !global::ReSekai.ReSekaiBundlePatcher.IsPatchFailure(storageAssetBundleName))
 						{
 							bool flag2 = DeleteBundle(bundleName);
 							global::CP.LogUtility.LogError("[LoadAssetBundle]Delete Cache:" + bundleName);
@@ -2290,7 +2333,7 @@ namespace Sekai
 					result = false;
 					string storageAssetBundleName = GetStorageAssetBundleName(bundleName);
 					result = false;
-					global::CP.FileUtility.DeleteFile(storageAssetBundleName);
+					// ReSekai: the file is shared with other apps; it stays until ReSekaiCache removes it.
 					AssetBundleInfo assetBundleInfo2 = clientAssetBundleInfo;
 					result = false;
 					global::System.Collections.Generic.Dictionary<string, global::Sekai.AssetBundleElement> bundles2 = assetBundleInfo2.bundles;
@@ -2377,15 +2420,8 @@ namespace Sekai
 
 		private string GetStorageAssetBundleName(string bundleName)
 		{
-			AssetBundleElement assetBundleElement = clientAssetBundleInfo.bundles[bundleName];
-			string cacheFileName = assetBundleElement.cacheFileName;
-			string cacheDirectoryName = assetBundleElement.cacheDirectoryName;
-			string arg = cacheStoragePath;
-			if (string.IsNullOrEmpty(cacheDirectoryName))
-			{
-				return $"{arg}/{cacheFileName}";
-			}
-			return $"{arg}/{cacheDirectoryName}/{cacheFileName}";
+			AssetBundleElement element = clientAssetBundleInfo.bundles[bundleName];
+			return global::ReSekai.ReSekaiPaths.BundleFile(element.cacheDirectoryName, element.cacheFileName, element.hash, element.crc);
 		}
 
 		private string GetStreamingAssetsAssetBundleName(string bundleName)
@@ -2403,26 +2439,13 @@ namespace Sekai
 
 		private string GetServerInfoAssetBundleName(string bundleName)
 		{
-			AssetBundleElement assetBundleElement = serverAssetBundleInfo.bundles[bundleName];
-			global::System.Collections.Generic.Dictionary<string, global::Sekai.AssetBundleElement> bundles = serverAssetBundleInfo.bundles;
-			string cacheFileName = assetBundleElement.cacheFileName;
-			string cacheDirectoryName = bundles[bundleName].cacheDirectoryName;
-			bool flag = string.IsNullOrEmpty(cacheDirectoryName);
-			string arg = cacheStoragePath;
-			if (flag)
-			{
-				return $"{arg}/{cacheFileName}";
-			}
-			return $"{arg}/{cacheDirectoryName}/{cacheFileName}";
+			AssetBundleElement element = serverAssetBundleInfo.bundles[bundleName];
+			return global::ReSekai.ReSekaiPaths.BundleFile(element.cacheDirectoryName, element.cacheFileName, element.hash, element.crc);
 		}
 
 		public void CleanUpOldBundles()
 		{
-			if (cleanUpCoroutine == null)
-			{
-				cleanUpCoroutine = CleanUpOldBundlesCore();
-				StartCoroutine(cleanUpCoroutine);
-			}
+			// ReSekai: the shared cache is swept by ReSekaiCache.SweepOldVersions; this would delete other apps' files.
 		}
 
 		private global::System.Collections.IEnumerator CleanUpOldBundlesCore()

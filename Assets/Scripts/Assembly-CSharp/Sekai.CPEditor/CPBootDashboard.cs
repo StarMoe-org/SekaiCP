@@ -5,6 +5,7 @@ using System.Linq;
 using System.Threading;
 using Cysharp.Threading.Tasks;
 using UnityEngine;
+using ReSekai;
 
 namespace Sekai.CPEditor
 {
@@ -14,8 +15,8 @@ namespace Sekai.CPEditor
 	/// </summary>
 	public class CPBootDashboard : MonoBehaviour
 	{
-		private const string PrefOptions = "CP_MOCK_OPTIONS";
-		private const string PrefMockDataVersion = "CP_MOCK_DATA_VERSION";
+		private const string PrefOptions = "MOCK_OPTIONS";
+		private const string PrefMockDataVersion = "MOCK_DATA_VERSION";
 		private const string MockSource = "全满模拟";
 
 		/// <summary>Bundles loaded synchronously by the custom profile screens; fetched before entering.</summary>
@@ -56,6 +57,51 @@ namespace Sekai.CPEditor
 
 		private static MasterDataManager Master => CP.SingletonMonoBehaviour<MasterDataManager>.Instance;
 
+		/// <summary>The start panel while it is shown (the remote control drives it through the methods below).</summary>
+		internal static CPBootDashboard Current { get; private set; }
+
+		internal bool IsReady => ready && !busy;
+
+		/// <summary>Remote control: enter the card screens like the button does. Returns why it cannot, or null.</summary>
+		internal string RemoteEnter()
+		{
+			if (busy)
+			{
+				return "开始面板正在忙：" + status;
+			}
+			if (!ready)
+			{
+				return "还没准备好：" + status;
+			}
+			Enter();
+			return null;
+		}
+
+		/// <summary>Remote control: import a file like the files panel does; returns the status line.</summary>
+		internal string RemoteImport(string path)
+		{
+			if (busy)
+			{
+				throw new InvalidOperationException("开始面板正在忙：" + status);
+			}
+			ImportAccount(path);
+			return status;
+		}
+
+		/// <summary>The limits were changed from outside; show them in the settings fields.</summary>
+		internal void ReloadLimitInputs()
+		{
+			int elements = CPLimits.ElementsOverride;
+			elementsInput = elements > 0 ? elements.ToString() : string.Empty;
+			int text = CPLimits.TextOverride;
+			textInput = text >= 0 ? text.ToString() : string.Empty;
+		}
+
+		private void Awake()
+		{
+			Current = this;
+		}
+
 		private void Start()
 		{
 			Screen.sleepTimeout = SleepTimeout.NeverSleep;
@@ -81,6 +127,10 @@ namespace Sekai.CPEditor
 
 		private void OnDestroy()
 		{
+			if (Current == this)
+			{
+				Current = null;
+			}
 			cts?.Cancel();
 			cts?.Dispose();
 			cts = null;
@@ -220,7 +270,7 @@ namespace Sekai.CPEditor
 					progress = p * 0.8f;
 				}, ct);
 			}
-			await CPBundlePatcher.PrepareAsync(CPCdn.GetStoragePaths(names), (done, total) =>
+			await ReSekaiBundlePatcher.PrepareAsync(CPCdn.GetStoragePaths(names), (done, total) =>
 			{
 				status = $"转换贴图 {done}/{total}（每个文件只做一次）";
 				progress = 0.8f + 0.2f * done / Mathf.Max(1, total);
@@ -409,26 +459,17 @@ namespace Sekai.CPEditor
 		private void ClearDownloads()
 		{
 			confirmClear = false;
-			try
-			{
-				CP.SingletonMonoBehaviour<AssetBundleManager>.Instance.ClearCache();
-				CPBundlePatcher.ClearPatched();
-				status = "已删除全部下载的资源";
-			}
-			catch (Exception ex)
-			{
-				Debug.LogException(ex);
-				status = "删除失败：" + ex.Message;
-			}
+			ReSekaiCacheGui.CleanNow(() => CP.SingletonMonoBehaviour<AssetBundleManager>.Instance.ClearCache());
+			status = "已清理下载缓存";
 		}
 
 		// ------------------------------------------------------------------ drawing
 
 		private void OnGUI()
 		{
-			CPGui.Begin();
-			CPGui.Fill(CPGui.Full, new Color(0.04f, 0.045f, 0.06f, 1f));
-			Rect area = CPGui.Area;
+			ReSekaiGui.Begin();
+			ReSekaiGui.Fill(ReSekaiGui.Full, new Color(0.04f, 0.045f, 0.06f, 1f));
+			Rect area = ReSekaiGui.Area;
 			area = new Rect(area.x + 10f, area.y + 8f, area.width - 20f, area.height - 16f);
 			bool modal = confirmQuit || confirmClear;
 			GUI.enabled = !modal;
@@ -457,24 +498,24 @@ namespace Sekai.CPEditor
 			}
 			if (confirmClear)
 			{
-				DrawConfirm("删除全部已下载的资源？", ClearDownloads, () => confirmClear = false);
+				DrawConfirm(ReSekaiCacheGui.ConfirmText, ClearDownloads, () => confirmClear = false);
 			}
-			CPGui.End();
+			ReSekaiGui.End();
 		}
 
 		private void DrawHeader(Rect rect)
 		{
 			GUILayout.BeginArea(rect);
 			GUILayout.BeginHorizontal();
-			GUILayout.Label("SekaiCP 自定义名片", CPGui.Title, GUILayout.Height(36f), GUILayout.ExpandWidth(true));
+			GUILayout.Label("SekaiCP 自定义名片", ReSekaiGui.Title, GUILayout.Height(36f), GUILayout.ExpandWidth(true));
 			bool enabled = GUI.enabled;
 			GUI.enabled = enabled && !busy;
-			if (CPGui.Btn("同步", 76f))
+			if (ReSekaiGui.Btn("同步", 76f))
 			{
 				SyncAsync(false).Forget();
 			}
 			GUI.enabled = enabled;
-			if (CPGui.Toggle("设置", showSettings, 76f))
+			if (ReSekaiGui.Toggle("设置", showSettings, 76f))
 			{
 				showSettings = !showSettings;
 			}
@@ -485,54 +526,54 @@ namespace Sekai.CPEditor
 		private void DrawStatus(Rect rect)
 		{
 			float buttonWidth = busy ? 84f : 0f;
-			GUI.Label(new Rect(rect.x, rect.y, rect.width - buttonWidth, 32f), status, CPGui.SmallLine);
+			GUI.Label(new Rect(rect.x, rect.y, rect.width - buttonWidth, 32f), status, ReSekaiGui.SmallLine);
 			if (!busy)
 			{
 				return;
 			}
-			if (GUI.Button(new Rect(rect.xMax - 78f, rect.y - 2f, 78f, 34f), "取消", CPGui.ButtonStyle))
+			if (GUI.Button(new Rect(rect.xMax - 78f, rect.y - 2f, 78f, 34f), "取消", ReSekaiGui.ButtonStyle))
 			{
 				cts?.Cancel();
 			}
-			CPGui.Fill(new Rect(rect.x, rect.yMax - 5f, rect.width, 4f), new Color(1f, 1f, 1f, 0.12f));
-			CPGui.Fill(new Rect(rect.x, rect.yMax - 5f, rect.width * Mathf.Clamp01(progress), 4f), new Color(0.2f, 0.75f, 0.75f, 1f));
+			ReSekaiGui.Fill(new Rect(rect.x, rect.yMax - 5f, rect.width, 4f), new Color(1f, 1f, 1f, 0.12f));
+			ReSekaiGui.Fill(new Rect(rect.x, rect.yMax - 5f, rect.width * Mathf.Clamp01(progress), 4f), new Color(0.2f, 0.75f, 0.75f, 1f));
 		}
 
 		private void DrawAccount(Rect rect)
 		{
-			GUI.Box(rect, GUIContent.none, CPGui.Panel);
+			GUI.Box(rect, GUIContent.none, ReSekaiGui.Panel);
 			Rect inner = new Rect(rect.x + 12f, rect.y + 10f, rect.width - 24f, rect.height - 20f);
 			const float footer = 52f;
 			Rect scrollRect = new Rect(inner.x, inner.y, inner.width, inner.height - footer);
-			formScroll = CPGui.DragScroll(20, scrollRect, formScroll);
+			formScroll = ReSekaiGui.DragScroll(20, scrollRect, formScroll);
 			GUILayout.BeginArea(scrollRect);
 			formScroll = GUILayout.BeginScrollView(formScroll);
 			bool enabled = GUI.enabled;
 			GUI.enabled = enabled && ready && !busy;
-			GUILayout.Label("名片主人   来源：" + CPStore.SourceLabel, CPGui.Title);
-			GUILayout.Label("卡牌、称号、印章、名片素材、歌曲记录、角色等级、区域道具和 MySEKAI 加成都是全满；下面这些没有「满」可言，自己填。", CPGui.Small);
+			GUILayout.Label("名片主人   来源：" + CPStore.SourceLabel, ReSekaiGui.Title);
+			GUILayout.Label("卡牌、称号、印章、名片素材、歌曲记录、角色等级、区域道具和 MySEKAI 加成都是全满；下面这些没有「满」可言，自己填。", ReSekaiGui.Small);
 			nameInput = Field("名字", nameInput, 20);
 			wordInput = Field("简介", wordInput, 60);
 			rankInput = Field("等级", rankInput, 4);
 			GUILayout.Space(6f);
-			GUILayout.Label("展示的称号（填称号 ID，空着 = 自动选最稀有的）", CPGui.Label);
+			GUILayout.Label("展示的称号（填称号 ID，空着 = 自动选最稀有的）", ReSekaiGui.Label);
 			for (int i = 0; i < 3; i++)
 			{
 				honorInputs[i] = Field($"称号 {i + 1}", honorInputs[i], 8, HonorName(honorInputs[i]));
 			}
 			GUILayout.Space(6f);
-			GUILayout.Label("卡组（填卡牌 ID，第 1 张是队长和头像，空着 = 自动选综合力最高的）", CPGui.Label);
+			GUILayout.Label("卡组（填卡牌 ID，第 1 张是队长和头像，空着 = 自动选综合力最高的）", ReSekaiGui.Label);
 			for (int i = 0; i < 5; i++)
 			{
 				deckInputs[i] = Field(i == 0 ? "队长" : $"成员 {i + 1}", deckInputs[i], 8, CardName(deckInputs[i]));
 			}
 			GUILayout.Space(6f);
 			GUILayout.BeginHorizontal();
-			if (CPGui.Btn("应用"))
+			if (ReSekaiGui.Btn("应用"))
 			{
 				ApplyForm();
 			}
-			if (CPGui.Btn("重新生成全满账号"))
+			if (ReSekaiGui.Btn("重新生成全满账号"))
 			{
 				Regenerate();
 				LoadFormFromSuite();
@@ -543,7 +584,7 @@ namespace Sekai.CPEditor
 			GUILayout.EndScrollView();
 			GUILayout.EndArea();
 			GUI.enabled = enabled && ready && !busy;
-			if (GUI.Button(new Rect(inner.x, inner.yMax - 48f, inner.width, 46f), "▶ 进入名片", CPGui.Primary))
+			if (GUI.Button(new Rect(inner.x, inner.yMax - 48f, inner.width, 46f), "▶ 进入名片", ReSekaiGui.Primary))
 			{
 				PendingAnotherProfile = null;
 				Enter();
@@ -554,11 +595,11 @@ namespace Sekai.CPEditor
 		private static string Field(string label, string value, int maxLength, string note = null)
 		{
 			GUILayout.BeginHorizontal();
-			GUILayout.Label(label, CPGui.Label, GUILayout.Width(70f), GUILayout.Height(34f));
+			GUILayout.Label(label, ReSekaiGui.Label, GUILayout.Width(70f), GUILayout.Height(34f));
 			string result = GUILayout.TextField(value ?? string.Empty, maxLength, GUILayout.Height(34f), GUILayout.Width(note == null ? 260f : 110f));
 			if (note != null)
 			{
-				GUILayout.Label(note, CPGui.SmallLine, GUILayout.Height(34f));
+				GUILayout.Label(note, ReSekaiGui.SmallLine, GUILayout.Height(34f));
 			}
 			GUILayout.EndHorizontal();
 			return result;
@@ -566,19 +607,23 @@ namespace Sekai.CPEditor
 
 		private void DrawFiles(Rect rect)
 		{
-			GUI.Box(rect, GUIContent.none, CPGui.Panel);
+			GUI.Box(rect, GUIContent.none, ReSekaiGui.Panel);
 			Rect inner = new Rect(rect.x + 12f, rect.y + 10f, rect.width - 24f, rect.height - 20f);
 			bool enabled = GUI.enabled;
 			GUI.enabled = enabled && ready && !busy;
-			GUILayout.BeginArea(new Rect(inner.x, inner.y, inner.width, 112f));
-			GUILayout.Label("导入 / 导出", CPGui.Title);
-			GUILayout.Label("把抓包得到的 suite/user（账号）或 user/…/profile（他人名片）放进导入文件夹，JSON 或 msgpack 都行。", CPGui.Small);
+			const string title = "导入 / 导出";
+			const string hint = "把抓包得到的 suite/user（账号）或 user/…/profile（他人名片）放进导入文件夹，JSON 或 msgpack 都行。";
+			// The hint wraps in a narrow window; the buttons under it must stay whole.
+			float head = ReSekaiGui.Title.CalcHeight(new GUIContent(title), inner.width) + ReSekaiGui.Small.CalcHeight(new GUIContent(hint), inner.width) + 36f + 16f;
+			GUILayout.BeginArea(new Rect(inner.x, inner.y, inner.width, head));
+			GUILayout.Label(title, ReSekaiGui.Title);
+			GUILayout.Label(hint, ReSekaiGui.Small);
 			GUILayout.BeginHorizontal();
-			if (CPGui.Btn("打开导入文件夹"))
+			if (ReSekaiGui.Btn("打开导入文件夹"))
 			{
 				OpenFolder(CPStore.ImportDir);
 			}
-			if (CPGui.Btn("刷新", 70f))
+			if (ReSekaiGui.Btn("刷新", 70f))
 			{
 				RefreshFiles();
 			}
@@ -586,24 +631,24 @@ namespace Sekai.CPEditor
 			GUILayout.EndArea();
 
 			const float footer = 92f;
-			Rect list = new Rect(inner.x, inner.y + 118f, inner.width, inner.height - 118f - footer);
-			GUI.Box(list, GUIContent.none, CPGui.Panel);
-			filesScroll = CPGui.DragScroll(21, list, filesScroll);
+			Rect list = new Rect(inner.x, inner.y + head + 6f, inner.width, inner.height - head - 6f - footer);
+			GUI.Box(list, GUIContent.none, ReSekaiGui.Panel);
+			filesScroll = ReSekaiGui.DragScroll(21, list, filesScroll);
 			GUILayout.BeginArea(new Rect(list.x + 6f, list.y + 6f, list.width - 12f, list.height - 12f));
 			filesScroll = GUILayout.BeginScrollView(filesScroll);
 			if (importFiles.Count == 0)
 			{
-				GUILayout.Label("（导入文件夹是空的）", CPGui.Small);
+				GUILayout.Label("（导入文件夹是空的）", ReSekaiGui.Small);
 			}
 			foreach (string file in importFiles.ToList())
 			{
-				GUILayout.Label(Path.GetFileName(file), CPGui.Line);
+				GUILayout.Label(Path.GetFileName(file), ReSekaiGui.Line);
 				GUILayout.BeginHorizontal();
-				if (CPGui.Btn("导入为账号/名片"))
+				if (ReSekaiGui.Btn("导入为账号/名片"))
 				{
 					ImportAccount(file);
 				}
-				if (CPGui.Btn("作为他人名片查看"))
+				if (ReSekaiGui.Btn("作为他人名片查看"))
 				{
 					ViewAnother(file);
 				}
@@ -615,21 +660,21 @@ namespace Sekai.CPEditor
 
 			GUILayout.BeginArea(new Rect(inner.x, inner.yMax - footer + 6f, inner.width, footer - 6f));
 			GUILayout.BeginHorizontal();
-			if (CPGui.Btn("导出名片"))
+			if (ReSekaiGui.Btn("导出名片"))
 			{
 				Export(CPStore.ExportCards);
 			}
-			if (CPGui.Btn("导出整个账号"))
+			if (ReSekaiGui.Btn("导出整个账号"))
 			{
 				Export(CPStore.ExportSuite);
 			}
 			GUILayout.EndHorizontal();
 			GUILayout.BeginHorizontal();
-			if (CPGui.Btn("打开导出文件夹"))
+			if (ReSekaiGui.Btn("打开导出文件夹"))
 			{
 				OpenFolder(CPStore.ExportDir);
 			}
-			if (CPGui.Btn("打开截图文件夹"))
+			if (ReSekaiGui.Btn("打开截图文件夹"))
 			{
 				OpenFolder(CPStore.PictureDir);
 			}
@@ -653,50 +698,101 @@ namespace Sekai.CPEditor
 
 		private void DrawSettings(Rect rect)
 		{
-			GUI.Box(rect, GUIContent.none, CPGui.Panel);
+			GUI.Box(rect, GUIContent.none, ReSekaiGui.Panel);
 			Rect inner = new Rect(rect.x + 12f, rect.y + 10f, rect.width - 24f, rect.height - 20f);
-			settingsScroll = CPGui.DragScroll(22, inner, settingsScroll);
+			settingsScroll = ReSekaiGui.DragScroll(22, inner, settingsScroll);
 			GUILayout.BeginArea(inner);
 			settingsScroll = GUILayout.BeginScrollView(settingsScroll);
 			bool enabled = GUI.enabled;
 			GUI.enabled = enabled && !busy;
 			DrawLimits();
 			GUILayout.Space(10f);
-			GUILayout.Label("主数据来源", CPGui.Title);
+			GUILayout.Label("主数据来源", ReSekaiGui.Title);
 			masterUrlInput = GUILayout.TextField(masterUrlInput, GUILayout.Height(36f));
 			GUILayout.BeginHorizontal();
 			SourceButton("GitHub", EnvironmentConfig.DEFAULT_MASTER_DATA_BASE_URL);
 			SourceButton("ghfast", EnvironmentConfig.MIRROR_GHFAST_MASTER_DATA_BASE_URL);
 			SourceButton("gh-proxy", EnvironmentConfig.MIRROR_GHPROXY_MASTER_DATA_BASE_URL);
 			GUILayout.EndHorizontal();
-			GUILayout.Label("连不上时会依次尝试另外两个；自己填写的地址不会被替换。", CPGui.Small);
+			GUILayout.Label("连不上时会依次尝试另外两个；自己填写的地址不会被替换。", ReSekaiGui.Small);
 			GUILayout.Space(10f);
-			GUILayout.Label("下载", CPGui.Title);
-			if (CPGui.Btn("重新获取下载签名并同步"))
+			GUILayout.Label("下载", ReSekaiGui.Title);
+			if (ReSekaiGui.Btn("重新获取下载签名并同步"))
 			{
 				SyncAsync(true).Forget();
 			}
-			AssetBundleManager bundles = CP.SingletonMonoBehaviour<AssetBundleManager>.Instance;
-			GUILayout.Label($"已下载 {bundles.GetClientBundleFileTotalSize() / (1024f * 1024f * 1024f):F2} GB（卡面、背景等大文件用到时才下载）", CPGui.Label);
-			GUILayout.Label(Application.persistentDataPath, CPGui.Small);
-			if (CPGui.Btn("删除全部已下载的资源"))
-			{
-				confirmClear = true;
-			}
+			GUILayout.Label("卡面、背景等大文件用到时才下载。", ReSekaiGui.Small);
+			ReSekaiCacheGui.Draw(() => confirmClear = true);
 			GUILayout.Space(10f);
-			GUILayout.Label("文件", CPGui.Title);
-			GUILayout.Label("账号存档：" + CPStore.SuitePath, CPGui.Small);
-			GUILayout.Label("导入 / 导出：" + CPStore.WorkDir, CPGui.Small);
-			GUILayout.Label("截图：" + CPStore.PictureDir, CPGui.Small);
+			GUILayout.Label("文件", ReSekaiGui.Title);
+			GUILayout.Label("账号存档：" + CPStore.SuitePath, ReSekaiGui.Small);
+			GUILayout.Label("导入 / 导出：" + CPStore.WorkDir, ReSekaiGui.Small);
+			GUILayout.Label("截图：" + CPStore.PictureDir, ReSekaiGui.Small);
 			GUI.enabled = enabled;
+			DrawRemoteSettings();
 			GUILayout.EndScrollView();
 			GUILayout.EndArea();
 		}
 
+		private static void DrawRemoteSettings()
+		{
+			GUILayout.Space(10f);
+			GUILayout.Label("MCP", ReSekaiGui.Title);
+			bool running = ReSekaiRemote.IsRunning;
+			if (ReSekaiGui.Toggle(running ? "已开启" : "开启", running))
+			{
+				if (running)
+				{
+					ReSekaiRemote.Stop();
+				}
+				else
+				{
+					ReSekaiRemote.Start(ReSekaiRemote.DefaultPort, null, ReSekaiRemote.LanPreference);
+				}
+			}
+			bool lan = ReSekaiGui.Check("允许局域网访问", ReSekaiRemote.LanPreference);
+			if (lan != ReSekaiRemote.LanPreference)
+			{
+				ReSekaiRemote.LanPreference = lan;
+				if (ReSekaiRemote.IsRunning)
+				{
+					ReSekaiRemote.Start(ReSekaiRemote.Port, null, lan);
+				}
+			}
+			if (!string.IsNullOrEmpty(ReSekaiRemote.LastError))
+			{
+				GUILayout.Label(ReSekaiRemote.LastError, ReSekaiGui.Label);
+			}
+			if (!ReSekaiRemote.IsRunning)
+			{
+				return;
+			}
+			foreach (string url in ReSekaiRemote.Urls)
+			{
+				GUILayout.Label(McpUrl(url), ReSekaiGui.Label);
+			}
+			GUILayout.BeginHorizontal();
+			if (ReSekaiGui.Btn("复制地址"))
+			{
+				GUIUtility.systemCopyBuffer = McpUrl(ReSekaiRemote.Urls[ReSekaiRemote.Urls.Count - 1]);
+			}
+			if (ReSekaiGui.Btn("复制提示词"))
+			{
+				GUIUtility.systemCopyBuffer = ReSekaiRemote.AgentPrompt();
+			}
+			if (ReSekaiGui.Btn("换令牌"))
+			{
+				ReSekaiRemote.NewToken();
+			}
+			GUILayout.EndHorizontal();
+		}
+
+		private static string McpUrl(string baseUrl) => baseUrl + "/mcp?token=" + ReSekaiRemote.Token;
+
 		/// <summary>Editor limits (CPLimits); saved as typed, an entry that isn't a number is ignored.</summary>
 		private void DrawLimits()
 		{
-			GUILayout.Label("名片编辑器上限", CPGui.Title);
+			GUILayout.Label("名片编辑器上限", ReSekaiGui.Title);
 			string master = CPCdn.IsReady ? " " + Master.GetMasterConfigToInt("custom_profile_max_place_content_count", 100) : "的值";
 			string elements = Field("元素", elementsInput, 3, $"每张名片最多几个元素（1–{CPLimits.MaxElements}，空着 = 主数据{master}）");
 			if (elements != elementsInput)
@@ -726,12 +822,12 @@ namespace Sekai.CPEditor
 					CPLimits.TextOverride = value;
 				}
 			}
-			GUILayout.Label("改完直接生效。超过原版上限做出来的名片，原版游戏不一定认。", CPGui.Small);
+			GUILayout.Label("改完直接生效。超过原版上限做出来的名片，原版游戏不一定认。", ReSekaiGui.Small);
 		}
 
 		private void SourceButton(string label, string url)
 		{
-			if (CPGui.Toggle(label, masterUrlInput == url))
+			if (ReSekaiGui.Toggle(label, masterUrlInput == url))
 			{
 				masterUrlInput = url;
 			}
@@ -739,15 +835,15 @@ namespace Sekai.CPEditor
 
 		private static void DrawConfirm(string text, Action yes, Action no)
 		{
-			CPGui.Fill(CPGui.Full, new Color(0f, 0f, 0f, 0.6f));
-			Rect box = new Rect(CPGui.Full.center.x - 180f, CPGui.Full.center.y - 70f, 360f, 140f);
-			GUI.Box(box, GUIContent.none, CPGui.Panel);
-			GUI.Label(new Rect(box.x + 16f, box.y + 14f, box.width - 32f, 60f), text, CPGui.Center);
-			if (GUI.Button(new Rect(box.x + 16f, box.yMax - 56f, 150f, 42f), "取消", CPGui.ButtonStyle))
+			ReSekaiGui.Fill(ReSekaiGui.Full, new Color(0f, 0f, 0f, 0.6f));
+			Rect box = new Rect(ReSekaiGui.Full.center.x - 180f, ReSekaiGui.Full.center.y - 70f, 360f, 140f);
+			GUI.Box(box, GUIContent.none, ReSekaiGui.Panel);
+			GUI.Label(new Rect(box.x + 16f, box.y + 14f, box.width - 32f, 60f), text, ReSekaiGui.Center);
+			if (GUI.Button(new Rect(box.x + 16f, box.yMax - 56f, 150f, 42f), "取消", ReSekaiGui.ButtonStyle))
 			{
 				no();
 			}
-			if (GUI.Button(new Rect(box.xMax - 166f, box.yMax - 56f, 150f, 42f), "确定", CPGui.Primary))
+			if (GUI.Button(new Rect(box.xMax - 166f, box.yMax - 56f, 150f, 42f), "确定", ReSekaiGui.Primary))
 			{
 				yes();
 			}

@@ -6,7 +6,7 @@ using System.Threading;
 using Cysharp.Threading.Tasks;
 using UnityEngine;
 
-namespace Sekai.CPEditor
+namespace ReSekai
 {
 	/// <summary>
 	/// Opens encrypted Sekai AssetBundles for AssetBundle.LoadFromStream / LoadFromStreamAsync.
@@ -21,7 +21,7 @@ namespace Sekai.CPEditor
 	///   5. Uses a self-contained, exact LZ4 block codec (avoiding IL2CPP-decompiled LZ4Codec truncation bugs
 	///      that previously truncated .resS archive node names).
 	/// </summary>
-	public static partial class CPBundlePatcher
+	public static partial class ReSekaiBundlePatcher
 	{
 		private const uint ShaderPlatformGLES3x = 9u;
 		private const uint ShaderPlatformOpenGLCore = 15u;
@@ -65,7 +65,7 @@ namespace Sekai.CPEditor
 			catch (Exception ex)
 			{
 				lock (failedPaths) failedPaths.Add(storagePath);
-				Debug.LogError($"[CPBundlePatcher] '{storagePath}': {ex.GetType().Name}: {ex.Message}");
+				Debug.LogError($"[ReSekaiBundlePatcher] '{storagePath}': {ex.GetType().Name}: {ex.Message}");
 				return new MemoryStream(decrypted, writable: false);
 			}
 #endif
@@ -88,17 +88,23 @@ namespace Sekai.CPEditor
 		private static string patchedDirectory;
 
 		/// <summary>Main thread only; the worker threads of <see cref="PrepareAsync"/> read the cached value.</summary>
-		public static string PatchedDirectory => patchedDirectory ?? (patchedDirectory = Path.Combine(Application.persistentDataPath, "cp_patched"));
+		public static string PatchedDirectory => patchedDirectory ?? (patchedDirectory = ReSekaiPaths.Patched);
 
 		private static string GetPatchedPath(string storagePath)
 		{
 			var info = new FileInfo(storagePath);
+			return Path.Combine(PatchedDirectory, $"{PatchedPrefix(storagePath)}_{(info.Exists ? info.Length : 0L):x}_{(info.Exists ? info.LastWriteTimeUtc.Ticks : 0L):x}_v{PatchVersion}.ab");
+		}
+
+		/// <summary>Start of the converted copy's file name: a hash of the downloaded file's path.</summary>
+		public static string PatchedPrefix(string storagePath)
+		{
 			ulong hash = 14695981039346656037UL;
 			foreach (char c in storagePath)
 			{
 				hash = (hash ^ c) * 1099511628211UL;
 			}
-			return Path.Combine(PatchedDirectory, $"{hash:x16}_{(info.Exists ? info.Length : 0L):x}_{(info.Exists ? info.LastWriteTimeUtc.Ticks : 0L):x}_v{PatchVersion}.ab");
+			return hash.ToString("x16");
 		}
 
 		private static Stream TryOpenPatched(string cachePath)
@@ -123,24 +129,16 @@ namespace Sekai.CPEditor
 			catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
 			{
 				// Disk full or locked: still playable, just converted again next time.
-				Debug.LogWarning($"[CPBundlePatcher] cache: {ex.Message}");
+				Debug.LogWarning($"[ReSekaiBundlePatcher] cache: {ex.Message}");
 				return null;
 			}
 		}
 
 		private static void WritePatched(string cachePath, byte[] patched)
 		{
-			string directory = Path.GetDirectoryName(cachePath);
-			Directory.CreateDirectory(directory);
-			string name = Path.GetFileName(cachePath);
-			foreach (string old in Directory.GetFiles(directory, name.Substring(0, 16) + "_*"))
-			{
-				try { File.Delete(old); }
-				catch (IOException) { }
-			}
-			string temp = cachePath + ".tmp";
-			File.WriteAllBytes(temp, patched);
-			File.Move(temp, cachePath);
+			// The folder is shared: another app may convert the same file at the same time, with the same result.
+			// Copies of files that are gone are removed by ReSekaiCache.
+			ReSekaiCache.WriteAllBytes(cachePath, patched);
 		}
 
 		/// <summary>Converts downloaded bundles ahead of time on worker threads, so loading a live does not freeze.</summary>
@@ -171,7 +169,7 @@ namespace Sekai.CPEditor
 						catch (Exception ex)
 						{
 							// Reported properly when the bundle is actually opened.
-							Debug.LogWarning($"[CPBundlePatcher] prepare '{todo[i]}': {ex.Message}");
+							Debug.LogWarning($"[ReSekaiBundlePatcher] prepare '{todo[i]}': {ex.Message}");
 						}
 						Interlocked.Increment(ref done);
 					}
@@ -228,7 +226,7 @@ namespace Sekai.CPEditor
 						{
 							lock (failedPaths) failedPaths.Add(storagePath);
 						}
-						Debug.LogError($"[CPBundlePatcher] '{storagePath}': {ex.GetType().Name}: {ex.Message}");
+						Debug.LogError($"[ReSekaiBundlePatcher] '{storagePath}': {ex.GetType().Name}: {ex.Message}");
 					}
 					finally
 					{
@@ -250,12 +248,6 @@ namespace Sekai.CPEditor
 			{
 				lock (preparing) return preparing.Count;
 			}
-		}
-
-		/// <summary>Deletes every converted copy (they are rebuilt on demand).</summary>
-		public static void ClearPatched()
-		{
-			if (Directory.Exists(PatchedDirectory)) Directory.Delete(PatchedDirectory, true);
 		}
 
 		private static byte[] ReadDecrypted(string storagePath)

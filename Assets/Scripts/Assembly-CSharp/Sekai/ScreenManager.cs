@@ -757,6 +757,12 @@ namespace Sekai
 						ExecuteBackUIScreenOverride(isWaitExitAnimation);
 						return;
 					}
+					// SekaiCP: the card list is the bottom of OutGame; back from it goes to the start panel.
+					if (uiScreenStack.Count == 0 && global::CP.SingletonMonoBehaviour<global::Sekai.SceneManager>.Instance.CurrentScene == SceneManager.Scene.OutGame)
+					{
+						global::CP.SingletonMonoBehaviour<global::Sekai.SceneManager>.Instance.RequestScene(SceneManager.Scene.Title);
+						return;
+					}
 					changeUILayerCoroutine = PopUIScreen(isWaitExitAnimation);
 					StartCoroutine(changeUILayerCoroutine);
 					return;

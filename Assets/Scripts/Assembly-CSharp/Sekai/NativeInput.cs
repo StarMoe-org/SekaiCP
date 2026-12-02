@@ -16,11 +16,18 @@ namespace Sekai
 
 		public static global::UnityEngine.InputSystem.Utilities.ReadOnlyArray<global::UnityEngine.InputSystem.EnhancedTouch.Finger> Fingers => UnityEngine.InputSystem.EnhancedTouch.Touch.fingers;
 
+		// SekaiCP: fingers of the remote control (CPRemoteInput) while a gesture runs, null otherwise.
+		public static UnityEngine.Touch[] Injected;
+
 		// SekaiCP: on PC there are no touches; the left mouse button acts as one finger.
 		public static UnityEngine.Touch[] Touches
 		{
 			get
 			{
+				if (Injected != null)
+				{
+					return Injected;
+				}
 				if (global::UnityEngine.Input.touchCount > 0 || !global::UnityEngine.Input.mousePresent)
 				{
 					return global::UnityEngine.Input.touches;

@@ -1,13 +1,13 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-namespace Sekai.CPEditor
+namespace ReSekai
 {
 	/// <summary>
 	/// The player's drawn controls: rounded surfaces, icon buttons, segmented choices, switches, sliders and tooltips.
 	/// Everything is drawn by hand so it can be rounded and tinted; GUI.color fades it all together.
 	/// </summary>
-	public static partial class CPGui
+	public static partial class ReSekaiGui
 	{
 		public enum Look
 		{
@@ -152,7 +152,7 @@ namespace Sekai.CPEditor
 				if (shaderRounding == null)
 				{
 					shaderRounding = Shader.Find("Hidden/Internal-GUIRoundedRect") != null;
-					Debug.Log("[CPGui] rounded corners: " + (shaderRounding.Value ? "GUI shader" : "texture fallback"));
+					Debug.Log("[ReSekaiGui] rounded corners: " + (shaderRounding.Value ? "GUI shader" : "texture fallback"));
 				}
 				return shaderRounding.Value;
 			}
@@ -328,17 +328,17 @@ namespace Sekai.CPEditor
 
 		private static float IconSizeFor(int fontSize) => fontSize >= 14 ? 18f : 17f;
 
-		public static float ButtonWidth(string text, CPIcon icon = CPIcon.None, int fontSize = 14, float height = 36f, string badge = null, CPIcon trail = CPIcon.None, string hint = null)
+		public static float ButtonWidth(string text, ReSekaiIcon icon = ReSekaiIcon.None, int fontSize = 14, float height = 36f, string badge = null, ReSekaiIcon trail = ReSekaiIcon.None, string hint = null)
 		{
 			bool hasText = !string.IsNullOrEmpty(text);
-			if (!hasText && badge == null && trail == CPIcon.None) return height;
+			if (!hasText && badge == null && trail == ReSekaiIcon.None) return height;
 			float w = 0f;
-			if (icon != CPIcon.None) w += IconSizeFor(fontSize) + (hasText ? 6f : 0f);
+			if (icon != ReSekaiIcon.None) w += IconSizeFor(fontSize) + (hasText ? 6f : 0f);
 			if (hasText) w += Measure(text, fontSize);
 			if (hint != null) w += 5f + Measure(hint, 11);
 			if (badge != null) w += 6f + BadgeWidth(badge);
-			if (trail != CPIcon.None) w += 3f + 15f;
-			return Mathf.Ceil(w + (icon != CPIcon.None ? 9f : 12f) + (trail != CPIcon.None ? 8f : 12f));
+			if (trail != ReSekaiIcon.None) w += 3f + 15f;
+			return Mathf.Ceil(w + (icon != ReSekaiIcon.None ? 9f : 12f) + (trail != ReSekaiIcon.None ? 8f : 12f));
 		}
 
 		private static float BadgeWidth(string badge) => Mathf.Max(18f, Measure(badge, 12) + 12f);
@@ -372,8 +372,8 @@ namespace Sekai.CPEditor
 		/// Icon and/or text on a rounded surface. <paramref name="fontSize"/> 0 means 14 on the stage, 13 in panels.
 		/// <paramref name="hint"/> is a small dim note after the text (a shortcut key); <paramref name="badge"/> a count pill.
 		/// </summary>
-		public static bool Button(Rect r, string text, CPIcon icon = CPIcon.None, Look look = Look.Panel, bool on = false, string tip = null,
-			string badge = null, int fontSize = 0, CPIcon trail = CPIcon.None, string hint = null)
+		public static bool Button(Rect r, string text, ReSekaiIcon icon = ReSekaiIcon.None, Look look = Look.Panel, bool on = false, string tip = null,
+			string badge = null, int fontSize = 0, ReSekaiIcon trail = ReSekaiIcon.None, string hint = null)
 		{
 			int id = GUIUtility.GetControlID(Hint(text, (int)icon * 7919 + 0x5A17), FocusType.Passive);
 			bool clicked = Press(id, r);
@@ -390,20 +390,20 @@ namespace Sekai.CPEditor
 			return clicked;
 		}
 
-		private static void DrawContent(Rect r, string text, CPIcon icon, Color ink, bool bold, int fontSize, string badge, CPIcon trail, string hint, bool onAccent)
+		private static void DrawContent(Rect r, string text, ReSekaiIcon icon, Color ink, bool bold, int fontSize, string badge, ReSekaiIcon trail, string hint, bool onAccent)
 		{
 			bool hasText = !string.IsNullOrEmpty(text);
 			float iconSize = IconSizeFor(fontSize);
 			float textW = hasText ? Measure(text, fontSize, bold) : 0f;
-			float w = (icon != CPIcon.None ? iconSize + (hasText ? 6f : 0f) : 0f) + textW;
+			float w = (icon != ReSekaiIcon.None ? iconSize + (hasText ? 6f : 0f) : 0f) + textW;
 			float hintW = hint != null ? Measure(hint, 11) : 0f;
 			if (hint != null) w += 5f + hintW;
 			if (badge != null) w += 6f + BadgeWidth(badge);
-			if (trail != CPIcon.None) w += 3f + 15f;
+			if (trail != ReSekaiIcon.None) w += 3f + 15f;
 			float x = Mathf.Max(r.x + 6f, r.center.x - w / 2f);
-			if (icon != CPIcon.None)
+			if (icon != ReSekaiIcon.None)
 			{
-				CPIcons.Draw(new Rect(x, r.y, iconSize, r.height), icon, ink, iconSize);
+				ReSekaiIcons.Draw(new Rect(x, r.y, iconSize, r.height), icon, ink, iconSize);
 				x += iconSize + (hasText ? 6f : 0f);
 			}
 			if (hasText)
@@ -424,7 +424,7 @@ namespace Sekai.CPEditor
 				Text(b, badge, 12, ink, false, TextAnchor.MiddleCenter);
 				x += 6f + bw;
 			}
-			if (trail != CPIcon.None) CPIcons.Draw(new Rect(x + 3f, r.y, 15f, r.height), trail, ink, 15f);
+			if (trail != ReSekaiIcon.None) ReSekaiIcons.Draw(new Rect(x + 3f, r.y, 15f, r.height), trail, ink, 15f);
 		}
 
 		public static void DrawSwitch(Rect s, bool on)
@@ -578,13 +578,13 @@ namespace Sekai.CPEditor
 			if (Event.current.type == EventType.Repaint) GUI.DrawTexture(new Rect(r.x, r.center.y, r.width, 1f), White, ScaleMode.StretchToFill, true, 0f, Tint(Hairline), 0f, 0f);
 		}
 
-		public static bool LButton(string text, CPIcon icon = CPIcon.None, Look look = Look.Panel, bool on = false, float height = 34f, string tip = null)
+		public static bool LButton(string text, ReSekaiIcon icon = ReSekaiIcon.None, Look look = Look.Panel, bool on = false, float height = 34f, string tip = null)
 		{
 			return Button(LRect(height), text, icon, look, on, tip);
 		}
 
 		/// <summary>Buttons sharing one row equally.</summary>
-		public static int LButtonRow(string[] labels, CPIcon[] icons = null, float height = 34f, bool[] enabled = null, Look look = Look.Panel)
+		public static int LButtonRow(string[] labels, ReSekaiIcon[] icons = null, float height = 34f, bool[] enabled = null, Look look = Look.Panel)
 		{
 			Rect row = LRect(height);
 			int n = labels.Length;
@@ -594,7 +594,7 @@ namespace Sekai.CPEditor
 			for (int i = 0; i < n; i++)
 			{
 				GUI.enabled = was && (enabled == null || enabled[i]);
-				if (Button(new Rect(row.x + i * (w + 6f), row.y, w, height), labels[i], icons != null ? icons[i] : CPIcon.None, look)) clicked = i;
+				if (Button(new Rect(row.x + i * (w + 6f), row.y, w, height), labels[i], icons != null ? icons[i] : ReSekaiIcon.None, look)) clicked = i;
 			}
 			GUI.enabled = was;
 			return clicked;

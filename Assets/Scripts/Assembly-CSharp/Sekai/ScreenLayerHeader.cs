@@ -318,6 +318,11 @@ namespace Sekai
 			UpdatePlayerInfo();
 			currentHeaderExtension?.UpdateInfo();
 			HideBackUIScreen();
+			// SekaiCP: nothing behind the menu's notification mark.
+			if (menuBadge != null)
+			{
+				menuBadge.SetActive(value: false);
+			}
 			SetupOnUpdateUserDataCallBack();
 			SetActivePlayerInfoHeader((HeaderCategory)0);
 			ScreenManager.Instance.BackKeyChecker.BackButton = backUIScreenButton;

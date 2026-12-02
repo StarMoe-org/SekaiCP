@@ -115,6 +115,8 @@ namespace Sekai
 
 		public static void ShowMenu()
 		{
+			// SekaiCP: the game's menu is cropped; the menu button goes to the start panel (the card editor hides it).
+			global::CP.SingletonMonoBehaviour<global::Sekai.SceneManager>.Instance.RequestScene(SceneManager.Scene.Title);
 		}
 
 		public static void ShowToTitleDialog()

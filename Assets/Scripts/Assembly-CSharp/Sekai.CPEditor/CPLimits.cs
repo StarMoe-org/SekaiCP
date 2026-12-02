@@ -9,8 +9,8 @@ namespace Sekai.CPEditor
 	/// </summary>
 	public static class CPLimits
 	{
-		private const string PrefElements = "CP_LIMIT_ELEMENTS";
-		private const string PrefText = "CP_LIMIT_TEXT";
+		private const string PrefElements = "LIMIT_ELEMENTS";
+		private const string PrefText = "LIMIT_TEXT";
 
 		/// <summary>Highest element limit the panel accepts; every element is a live view in the editor.</summary>
 		public const int MaxElements = 999;

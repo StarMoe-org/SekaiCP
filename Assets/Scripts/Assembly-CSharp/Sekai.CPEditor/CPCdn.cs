@@ -22,8 +22,8 @@ namespace Sekai.CPEditor
 	/// </summary>
 	public static class CPCdn
 	{
-		private const string PrefCookie = "CP_CDN_COOKIE";
-		private const string PrefCookieUtc = "CP_CDN_COOKIE_UTC";
+		private const string PrefCookie = "CDN_COOKIE";
+		private const string PrefCookieUtc = "CDN_COOKIE_UTC";
 		private const double CookieTtlHours = 3.0;
 
 		[Serializable]
@@ -57,7 +57,7 @@ namespace Sekai.CPEditor
 
 		public static string MasterDir(string dataVersion)
 		{
-			return Path.Combine(Application.persistentDataPath, "cp_master", string.IsNullOrEmpty(dataVersion) ? "local" : dataVersion);
+			return Path.Combine(ReSekai.ReSekaiPaths.Master, string.IsNullOrEmpty(dataVersion) ? "local" : dataVersion);
 		}
 
 		/// <summary>Master table names: the msgpack keys of SuiteMaster's fields.</summary>
@@ -277,34 +277,21 @@ namespace Sekai.CPEditor
 					}
 					if (data != null)
 					{
-						string path = Path.Combine(dir, table + ".json");
-						File.WriteAllBytes(path + ".tmp", data);
-						File.Move(path + ".tmp", path);
+						// Shared by all apps; another one may store the same table meanwhile.
+						ReSekai.ReSekaiCache.WriteAllBytes(Path.Combine(dir, table + ".json"), data);
 					}
 					done++;
 					onStatus?.Invoke($"5/5 下载主数据 {done}/{todo.Count}");
 				}
 			}
 			await UniTask.WhenAll(Worker(), Worker(), Worker(), Worker(), Worker(), Worker());
-			File.WriteAllLines(missingList, absent);
+			ReSekai.ReSekaiCache.WriteAllBytes(missingList, System.Text.Encoding.UTF8.GetBytes(string.Join("\n", absent)), replace: true);
 		}
 
+		/// <summary>Other apps may still be on an older version of the shared master data: keep the newest two.</summary>
 		private static void DeleteOtherVersions(string keep)
 		{
-			try
-			{
-				foreach (string d in Directory.GetDirectories(Path.GetDirectoryName(keep)))
-				{
-					if (Path.GetFileName(d) != Path.GetFileName(keep))
-					{
-						Directory.Delete(d, true);
-					}
-				}
-			}
-			catch (IOException ex)
-			{
-				Debug.LogWarning("[CPCdn] " + ex.Message);
-			}
+			ReSekai.ReSekaiCache.KeepNewest(Path.GetDirectoryName(keep), 2, keep, folders: true);
 		}
 
 		public static async UniTask EnsureCookieAsync(bool force, CancellationToken ct)

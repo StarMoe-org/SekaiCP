@@ -48,8 +48,11 @@ namespace Sekai
 
 		void global::MessagePack.IMessagePackSerializationCallbackReceiver.OnAfterDeserialize()
 		{
-			ChallengeLiveStageType = global::CP.TextUtility.StringToEnum(challengeLiveStageType, ChallengeLiveStageType.normal);
-			ChallengeLiveStageStatus = global::CP.TextUtility.StringToEnum(challengeLiveStageStatus, ChallengeLiveStageStatus.in_progress);
+			// SekaiCP: newer server data (imported accounts) says "solo" for normal stages and "completed" for complete
+			// ones; this client's enums lack both, so the fallbacks logged an error per stage and read cleared stages
+			// as in progress.
+			ChallengeLiveStageType = challengeLiveStageType == "solo" ? ChallengeLiveStageType.normal : global::CP.TextUtility.StringToEnum(challengeLiveStageType, ChallengeLiveStageType.normal);
+			ChallengeLiveStageStatus = challengeLiveStageStatus == "completed" ? ChallengeLiveStageStatus.complete : global::CP.TextUtility.StringToEnum(challengeLiveStageStatus, ChallengeLiveStageStatus.in_progress);
 		}
 	}
 }
