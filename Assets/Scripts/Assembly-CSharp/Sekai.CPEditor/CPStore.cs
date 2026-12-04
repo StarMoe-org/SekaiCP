@@ -454,31 +454,29 @@ namespace Sekai.CPEditor
 		}
 
 		/// <summary>userCustomProfiles + userCustomProfileCards, as in suite/user.</summary>
-		public static string ExportCards()
-		{
-			Directory.CreateDirectory(ExportDir);
-			string path = Path.Combine(ExportDir, "custom_profile_" + DateTime.Now.ToString("yyyyMMdd_HHmmss") + ".json");
-			File.WriteAllText(path, ToJson(ProfilePartial()));
-			return path;
-		}
+		public static string ExportCards() => SaveExport("custom_profile_", ToJson(ProfilePartial()));
 
 		/// <summary>The whole account, as suite/user.</summary>
-		public static string ExportSuite()
+		public static string ExportSuite() => SaveExport("suite_user_", ToJson(Suite));
+
+		/// <summary>Into the export folder; on Android 10+ the file then moves to Download/SekaiCP. Returns where it is.</summary>
+		private static string SaveExport(string prefix, string json)
 		{
 			Directory.CreateDirectory(ExportDir);
-			string path = Path.Combine(ExportDir, "suite_user_" + DateTime.Now.ToString("yyyyMMdd_HHmmss") + ".json");
-			File.WriteAllText(path, ToJson(Suite));
-			return path;
+			string path = Path.Combine(ExportDir, prefix + DateTime.Now.ToString("yyyyMMdd_HHmmss") + ".json");
+			File.WriteAllText(path, json);
+			return CPAndroidFiles.Publish(path, CPAndroidFiles.ExportFolder, "application/json");
 		}
 
 		// ---------- pictures ----------
 
+		/// <summary>Into the picture folder; on Android 10+ the file then moves to the gallery (Pictures/SekaiCP).</summary>
 		public static string SavePicture(byte[] png)
 		{
 			Directory.CreateDirectory(PictureDir);
 			string path = Path.Combine(PictureDir, "card_" + DateTime.Now.ToString("yyyyMMdd_HHmmss_fff") + ".png");
 			File.WriteAllBytes(path, png);
-			return path;
+			return CPAndroidFiles.Publish(path, CPAndroidFiles.PictureFolder, "image/png");
 		}
 	}
 }

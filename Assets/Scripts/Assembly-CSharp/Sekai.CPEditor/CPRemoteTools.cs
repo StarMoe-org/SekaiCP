@@ -117,7 +117,7 @@ namespace ReSekai
 					Description = "在打开的编辑器里改名片，和手动编辑一样可撤销：elements 列出元素（编号、类型、数据、位置、在画面上的框）、get_json/set_json 整张名片、add 加元素、update 改位置大小角度或内容、"
 						+ "delete、duplicate、layer 调层级、select/deselect、undo/redo、revert 撤销全部、save 保存（会重画缩略图）、close 关闭。" },
 				new Tool { Name = "render", Run = (r, c) => r.Render(c),
-					Schema = Schema("{\"width\":{\"type\":\"integer\",\"description\":\"图片宽度，默认名片原尺寸\"},\"save\":{\"type\":\"boolean\",\"default\":false,\"description\":\"同时存到用户的图片文件夹（同编辑器里的拍照）\"}}"),
+					Schema = Schema("{\"width\":{\"type\":\"integer\",\"description\":\"图片宽度，默认名片原尺寸\"},\"save\":{\"type\":\"boolean\",\"default\":false,\"description\":\"同时存到用户的图片文件夹（同编辑器里的拍照；安卓 10 起存进相册 Pictures/SekaiCP）\"}}"),
 					Description = "用游戏自己的渲染把编辑器里的名片画成 PNG（不含界面和选中框，和保存缩略图、拍照用的是同一条路）。" },
 				new Tool { Name = "catalog", Run = (r, c) => r.Catalog(c),
 					Schema = Schema("{\"category\":{\"type\":\"string\",\"description\":\"不给就列出所有类别和数量\"},\"query\":{\"type\":\"string\",\"description\":\"名称或编号的一部分\"},"
@@ -128,7 +128,7 @@ namespace ReSekai
 						+ "\"file\":{\"type\":\"string\",\"description\":\"import：导入文件夹里的文件名，不给就列出可选文件\"},"
 						+ "\"elements\":{\"type\":\"integer\",\"description\":\"limits：每张名片最多几个元素，0 = 主数据的值\"},"
 						+ "\"text\":{\"type\":\"integer\",\"description\":\"limits：每个文字元素最多几个字，-1 = 原版，0 = 不限\"}}", "action"),
-					Description = "账号和文件：export_cards/export_account 导出到用户的导出文件夹，import 从导入文件夹导入（要在 title 画面），limits 查看或修改编辑器上限（同设置页）。" },
+					Description = "账号和文件：export_cards/export_account 导出到用户的导出文件夹（安卓 10 起是 Download/SekaiCP），import 从导入文件夹导入（要在 title 画面），limits 查看或修改编辑器上限（同设置页）。" },
 			};
 			return tools;
 		}
@@ -257,6 +257,7 @@ namespace ReSekai
 			var o = new JObject
 			{
 				["app"] = "SekaiCP " + appVersion,
+				["update"] = ReSekaiUpdate.ToJson(),
 				["screen"] = ScreenName(),
 				["scene"] = SceneName(),
 				["dialogs"] = Dialogs(),

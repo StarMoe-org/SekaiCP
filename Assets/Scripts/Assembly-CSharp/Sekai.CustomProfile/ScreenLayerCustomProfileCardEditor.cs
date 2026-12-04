@@ -967,7 +967,7 @@ namespace Sekai.CustomProfile
 			global::CP.SingletonMonoBehaviour<global::Sekai.SoundManager>.Instance.PlaySEOneShot("SE_PHOTO");
 			try
 			{
-				// SekaiCP: saved as PNG under Pictures/SekaiCP instead of the phone gallery.
+				// SekaiCP: saved as PNG under Pictures/SekaiCP (on Android 10+ that is the gallery, see CPStore.SavePicture).
 				string path = global::Sekai.CPEditor.CPStore.SavePicture(texture.EncodeToPNG());
 				global::UnityEngine.Debug.Log("[SekaiCP] card picture saved: " + path);
 				screenShotEffect.Play(texture, () =>
@@ -2011,7 +2011,7 @@ namespace Sekai.CustomProfile
 
 		private void OnCheckSaveImagePermission()
 		{
-			// SekaiCP: PC build, no gallery permission; the picture goes to Pictures/SekaiCP.
+			// SekaiCP: no gallery permission to ask for; the picture goes to Pictures/SekaiCP (CPStore.SavePicture).
 			global::Sekai.UI.TextureFromUIFactory textureFromUIFactory = CreateImageFactory(profileCardView.RectTransform.sizeDelta);
 			ScreenShotAsync(textureFromUIFactory, (global::UnityEngine.Texture2D _tex) =>
 			{

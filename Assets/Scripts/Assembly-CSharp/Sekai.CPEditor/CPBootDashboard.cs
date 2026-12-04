@@ -52,6 +52,7 @@ namespace Sekai.CPEditor
 		private float formHeight;
 		private Vector2 filesScroll;
 		private float filesHeight;
+		private bool picking;
 
 		private static MasterDataManager Master => CP.SingletonMonoBehaviour<MasterDataManager>.Instance;
 
@@ -152,6 +153,7 @@ namespace Sekai.CPEditor
 		private void Update()
 		{
 			if (Input.GetKeyDown(KeyCode.Escape)) launcher.Back();
+			if (picking) TakePicked();
 		}
 
 		// ------------------------------------------------------------------ work
@@ -407,6 +409,36 @@ namespace Sekai.CPEditor
 			}
 		}
 
+		/// <summary>Android: the system file picker copies the chosen file into the import folder.</summary>
+		private void PickImportFile()
+		{
+			try
+			{
+				CPAndroidFiles.Pick(CPStore.ImportDir);
+				picking = true;
+			}
+			catch (Exception ex)
+			{
+				Debug.LogException(ex);
+				launcher.Status = "打不开文件选择器：" + ex.Message;
+			}
+		}
+
+		private void TakePicked()
+		{
+			string picked = CPAndroidFiles.TakePicked();
+			if (picked == null) return;
+			picking = false;
+			if (picked.Length == 0) return;
+			if (picked[0] == '!')
+			{
+				launcher.Status = "读不了选中的文件：" + picked.Substring(1);
+				return;
+			}
+			RefreshFiles();
+			launcher.Status = "已加入导入列表：" + Path.GetFileName(picked);
+		}
+
 		private static void OpenFolder(string dir)
 		{
 			Directory.CreateDirectory(dir);
@@ -596,13 +628,19 @@ namespace Sekai.CPEditor
 			if (!compact)
 			{
 				G.Text(col.Take(26f, 8f), "导入", 18, G.TextColor, true);
-				const string hint = "把抓包得到的 suite/user（账号）或 user/…/profile（他人名片）放进导入文件夹，JSON 或 msgpack 都行。";
+				string hint = CPAndroidFiles.Active
+					? "选择抓包得到的 suite/user（账号）或 user/…/profile（他人名片）文件，JSON 或 msgpack 都行。"
+					: "把抓包得到的 suite/user（账号）或 user/…/profile（他人名片）放进导入文件夹，JSON 或 msgpack 都行。";
 				float hintHeight = G.ParagraphHeight(hint, 13, col.W);
 				G.Paragraph(col.Take(hintHeight, 14f), hint, 13, G.TextDim);
 			}
 			var open = new G.Row(col.Take(44f, 14f), 8f);
 			if (G.Button(open.FromRight(44f), null, ReSekaiIcon.Refresh, G.Look.Panel, false, "重新读取导入文件夹")) RefreshFiles();
-			if (G.Button(open.Rest(), "打开导入文件夹", ReSekaiIcon.Folder, G.Look.Panel, false, null, null, 14, ReSekaiIcon.None, null, true)) OpenFolder(CPStore.ImportDir);
+			if (CPAndroidFiles.Active)
+			{
+				if (G.Button(open.Rest(), "选择文件导入", ReSekaiIcon.File, G.Look.Panel, false, null, null, 14, ReSekaiIcon.None, null, true)) PickImportFile();
+			}
+			else if (G.Button(open.Rest(), "打开导入文件夹", ReSekaiIcon.Folder, G.Look.Panel, false, null, null, 14, ReSekaiIcon.None, null, true)) OpenFolder(CPStore.ImportDir);
 
 			// Export at the bottom.
 			float exportHeight = compact ? 58f : 162f;
@@ -617,7 +655,15 @@ namespace Sekai.CPEditor
 			float half = (export.width - 10f) / 2f;
 			if (G.Button(new Rect(export.x, y, half, 48f), "导出名片", ReSekaiIcon.Upload, G.Look.Panel, false, null, null, 14, ReSekaiIcon.None, null, true)) Export(CPStore.ExportCards);
 			if (G.Button(new Rect(export.x + half + 10f, y, half, 48f), "导出整个账号", ReSekaiIcon.Upload, G.Look.Panel, false, null, null, 14, ReSekaiIcon.None, null, true)) Export(CPStore.ExportSuite);
-			if (!compact)
+			if (!compact && CPAndroidFiles.Active)
+			{
+				// No folder to open on Android: say where the files went.
+				string note = CPAndroidFiles.Shared
+					? $"导出的文件在 {CPAndroidFiles.ExportFolder}，名片图片在相册 {CPAndroidFiles.PictureFolder}"
+					: "导出的文件和名片图片在本程序的 Android/data 文件夹里（见设置页），连电脑可以取出";
+				G.Paragraph(new Rect(export.x, y + 58f, export.width, 44f), note, 12, G.TextDim);
+			}
+			else if (!compact)
 			{
 				y += 58f;
 				var links = new G.Row(export.x - 6f, export.xMax, y, 34f, 4f);
@@ -631,7 +677,7 @@ namespace Sekai.CPEditor
 			Rect view = new Rect(col.X, col.Y, rect.xMax - col.X - 6f, export.y - col.Y - 14f);
 			if (importFiles.Count == 0)
 			{
-				G.Text(view, "导入文件夹是空的", 13, G.TextFaint, false, TextAnchor.MiddleCenter);
+				G.Text(view, CPAndroidFiles.Active ? "还没有选择要导入的文件" : "导入文件夹是空的", 13, G.TextFaint, false, TextAnchor.MiddleCenter);
 				GUI.enabled = was;
 				return;
 			}
@@ -674,19 +720,30 @@ namespace Sekai.CPEditor
 		{
 			s.Begin("cp-files", "文件", "仅 SekaiCP");
 			PathRow(s, "账号存档", CPStore.SuitePath, CPStore.RootDir);
-			PathRow(s, "导入 / 导出", CPStore.WorkDir, CPStore.WorkDir);
-			PathRow(s, "截图", CPStore.PictureDir, CPStore.PictureDir);
+			if (CPAndroidFiles.Shared)
+			{
+				PathRow(s, "导出", CPAndroidFiles.ExportFolder, null);
+				PathRow(s, "截图", CPAndroidFiles.PictureFolder + "（相册）", null);
+			}
+			else
+			{
+				PathRow(s, "导入 / 导出", CPStore.WorkDir, CPStore.WorkDir);
+				PathRow(s, "截图", CPStore.PictureDir, CPStore.PictureDir);
+			}
 			s.End();
 		}
 
+		/// <summary>A path with a button that opens its folder; no button on Android, which can't open one.</summary>
 		private static void PathRow(ReSekaiLauncher.Sheet s, string label, string path, string folder)
 		{
 			Rect r = s.Take(48f, 8f);
 			G.Round(r, 12f, G.Raised);
 			G.Text(new Rect(r.x + 14f, r.y, 84f, r.height), label, 13, G.TextDim);
+			bool button = folder != null && !CPAndroidFiles.Active;
 			Rect open = new Rect(r.xMax - 6f - 36f, r.y + 6f, 36f, 36f);
-			G.Line(new Rect(r.x + 104f, r.y, open.x - r.x - 110f, r.height), path, 12, G.TextColor, false, TextAnchor.MiddleLeft, ReSekaiFont.Mono);
-			if (G.Button(open, null, ReSekaiIcon.Folder, G.Look.Ghost, false, "打开文件夹")) OpenFolder(folder);
+			float end = button ? open.x : r.xMax - 8f;
+			G.Line(new Rect(r.x + 104f, r.y, end - r.x - 110f, r.height), path, 12, G.TextColor, false, TextAnchor.MiddleLeft, ReSekaiFont.Mono);
+			if (button && G.Button(open, null, ReSekaiIcon.Folder, G.Look.Ghost, false, "打开文件夹")) OpenFolder(folder);
 		}
 
 		/// <summary>Editor limits (CPLimits); saved as typed, an entry that isn't a number is ignored.</summary>
