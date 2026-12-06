@@ -66,7 +66,7 @@ namespace Sekai
 			global::CP.LogUtility.WriteLog((global::CP.LogFilterType)0, "アウトゲームへ遷移しました");
 			base.Awake();
 			global::CP.FramerateUtility.SetFrameRate(60);
-			global::UnityEngine.Scripting.GarbageCollector.GCMode = global::UnityEngine.Scripting.GarbageCollector.Mode.Enabled;
+			global::ReSekai.ReSekaiWeb.SetGCMode(global::UnityEngine.Scripting.GarbageCollector.Mode.Enabled);
 			AreaBgmName = "BGM_AREA_2";
 			instance = this;
 			if (BootData == null)

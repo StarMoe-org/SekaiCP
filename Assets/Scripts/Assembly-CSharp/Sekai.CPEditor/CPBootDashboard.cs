@@ -132,7 +132,8 @@ namespace Sekai.CPEditor
 			{
 				// Back from OutGame: everything is still loaded.
 				ready = true;
-				online = !string.IsNullOrEmpty(EnvironmentConfig.AssetBundleUrlBase);
+				// The mirror route never sets the game's bundle address: a finished sync is what counts there.
+				online = ReSekaiSource.Mirror ? CPCdn.Last != null : !string.IsNullOrEmpty(EnvironmentConfig.AssetBundleUrlBase);
 				launcher.Net = online ? ReSekaiLauncher.NetState.Online : ReSekaiLauncher.NetState.Offline;
 				LoadFormFromSuite();
 				return;
@@ -658,7 +659,9 @@ namespace Sekai.CPEditor
 			if (!compact && CPAndroidFiles.Active)
 			{
 				// No folder to open on Android: say where the files went.
-				string note = CPAndroidFiles.Shared
+				string note = ReSekai.ReSekaiWeb.Active
+					? "导出的文件和名片图片由浏览器下载保存"
+					: CPAndroidFiles.Shared
 					? $"导出的文件在 {CPAndroidFiles.ExportFolder}，名片图片在相册 {CPAndroidFiles.PictureFolder}"
 					: "导出的文件和名片图片在本程序的 Android/data 文件夹里（见设置页），连电脑可以取出";
 				G.Paragraph(new Rect(export.x, y + 58f, export.width, 44f), note, 12, G.TextDim);
@@ -719,6 +722,14 @@ namespace Sekai.CPEditor
 		private static void DrawFilesCard(ReSekaiLauncher.Sheet s)
 		{
 			s.Begin("cp-files", "文件", "仅 SekaiCP");
+			if (ReSekai.ReSekaiWeb.Active)
+			{
+				// The page's files are in the browser's storage for this site, nothing a user could open.
+				PathRow(s, "账号存档", "浏览器本地存储（只在本网站、本浏览器）", null);
+				PathRow(s, "导出 / 截图", "浏览器下载", null);
+				s.End();
+				return;
+			}
 			PathRow(s, "账号存档", CPStore.SuitePath, CPStore.RootDir);
 			if (CPAndroidFiles.Shared)
 			{

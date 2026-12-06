@@ -19,6 +19,7 @@ namespace Sekai.CPEditor
 	/// 3. AppInfo from game-version.sekai.colorfulpalette.org,
 	/// 4. the asset bundle manifest from the official CDN,
 	/// 5. every master table SuiteMaster knows, as JSON, turned into msgpack and read by the game's own formatters.
+	/// In the browser steps 2-4 are one: the bundle index of the mirror the files come from (ReSekaiWeb).
 	/// </summary>
 	public static class CPCdn
 	{
@@ -89,15 +90,31 @@ namespace Sekai.CPEditor
 			try
 			{
 				string dir = MasterDir(ver.DataVersion);
-				if (!File.Exists(Path.Combine(dir, "cards.json")))
+				if (!File.Exists(Path.Combine(dir, "cards.json")) && !File.Exists(Path.Combine(dir, PackedMaster)))
 				{
 					return false;
 				}
 				if (LoadedDataVersion != ver.DataVersion)
 				{
-					SuiteMaster suite = await UniTask.RunOnThreadPool(() => ReadMasterDirectory(dir));
+					SuiteMaster suite = await LoadMasterAsync(dir, onStatus, CancellationToken.None);
 					Master.UpdateMasterData(suite, ver.DataVersion);
 					LoadedDataVersion = ver.DataVersion;
+				}
+				if (ReSekai.ReSekaiSource.Mirror)
+				{
+					// The page keeps no manifest (the browser revalidates the index); elsewhere the last sync left a copy.
+					onStatus?.Invoke("获取资源清单…");
+					global::Sekai.AssetBundleInfo index = ReSekai.ReSekaiWeb.Active
+						? await ReSekai.ReSekaiSource.LoadMirrorIndexAsync(CancellationToken.None)
+						: await ReSekai.ReSekaiSource.LoadCachedMirrorIndexAsync();
+					if (index != null)
+					{
+						InitMirror(index);
+						IsReady = true;
+						return true;
+					}
+					// No copy of the mirror's index yet: the official manifest from an earlier sync, if there is one.
+					if (!ReSekai.ReSekaiSource.FallBack("no saved index")) return false;
 				}
 				InitBundles(localOnly: true);
 				IsReady = await Bundles.LoadCachedResourceListAsync(ver.AssetVersion);
@@ -128,21 +145,46 @@ namespace Sekai.CPEditor
 				version.AssetVersion = info.assetVersion;
 				version.AssetHash = info.assetHash;
 
-				onStatus?.Invoke("2/5 获取下载签名…");
-				await EnsureCookieAsync(forceCookie, ct);
-
-				onStatus?.Invoke($"3/5 获取应用信息 {info.appVersion}…");
-				await FetchAppInfoAsync(info.appVersion, info.appHash, ct);
-
-				onStatus?.Invoke($"4/5 获取资源清单 {info.assetVersion}…");
-				try
+				ReSekai.ReSekaiSource.ResetFallBack();
+				global::Sekai.AssetBundleInfo mirrorIndex = null;
+				if (ReSekai.ReSekaiSource.Mirror)
 				{
-					await RefreshManifestAsync(ct);
+					onStatus?.Invoke("2/5 获取镜像资源清单…");
+					try
+					{
+						mirrorIndex = await ReSekai.ReSekaiSource.LoadMirrorIndexAsync(ct);
+					}
+					catch (Exception ex) when (!(ex is OperationCanceledException) && ReSekai.ReSekaiSource.FallBack(ex.Message))
+					{
+						onStatus?.Invoke("镜像资源清单获取失败，改用官方…");
+					}
 				}
-				catch (Exception) when (!forceCookie && !ct.IsCancellationRequested)
+				if (mirrorIndex != null)
 				{
-					await EnsureCookieAsync(true, ct);
-					await RefreshManifestAsync(ct);
+					if (mirrorIndex.version != info.assetVersion)
+					{
+						Debug.LogWarning($"[CPCdn] mirror has assets {mirrorIndex.version}, master data says {info.assetVersion}");
+					}
+					InitMirror(mirrorIndex);
+				}
+				else
+				{
+					onStatus?.Invoke("2/5 获取下载签名…");
+					await EnsureCookieAsync(forceCookie, ct);
+
+					onStatus?.Invoke($"3/5 获取应用信息 {info.appVersion}…");
+					await FetchAppInfoAsync(info.appVersion, info.appHash, ct);
+
+					onStatus?.Invoke($"4/5 获取资源清单 {info.assetVersion}…");
+					try
+					{
+						await RefreshManifestAsync(ct);
+					}
+					catch (Exception) when (!forceCookie && !ct.IsCancellationRequested)
+					{
+						await EnsureCookieAsync(true, ct);
+						await RefreshManifestAsync(ct);
+					}
 				}
 
 				string dir = MasterDir(info.dataVersion);
@@ -150,13 +192,14 @@ namespace Sekai.CPEditor
 				onStatus?.Invoke("5/5 解析主数据…");
 				if (LoadedDataVersion != info.dataVersion)
 				{
-					SuiteMaster suite = await UniTask.RunOnThreadPool(() => ReadMasterDirectory(dir), cancellationToken: ct);
+					SuiteMaster suite = await LoadMasterAsync(dir, onStatus, ct);
 					Master.UpdateMasterData(suite, info.dataVersion);
 					LoadedDataVersion = info.dataVersion;
 				}
 
 				ApplicationLocalVersionData.SaveToStorage(version);
 				DeleteOtherVersions(dir);
+				ReSekai.ReSekaiWeb.SyncFiles();
 				Last = info;
 				IsReady = true;
 				onStatus?.Invoke($"已同步  游戏 {info.appVersion}  数据 {info.dataVersion}");
@@ -180,31 +223,102 @@ namespace Sekai.CPEditor
 			}
 		}
 
-		/// <summary>All table files in one JSON object, converted to msgpack, read with the game's formatters.</summary>
+		/// <summary>In the browser the master folder keeps the packed tables instead of the JSON files.</summary>
+		private const string PackedMaster = "_master.msgpack";
+
+		/// <summary>
+		/// All table files as one msgpack map, read with the game's formatters. Converted one table at a time: the JSON
+		/// of all tables joined into one string would need several hundred MB at once (too much for the page).
+		/// </summary>
 		public static SuiteMaster ReadMasterDirectory(string dir)
 		{
-			var sb = new StringBuilder(64 << 20);
-			sb.Append('{');
-			bool first = true;
-			foreach (string table in MasterTables())
+			List<string> tables = MasterTables();
+			MemoryStream packed = BeginPack(tables.Count);
+			foreach (string table in tables)
 			{
-				// Tables that are skipped or absent become empty arrays: the cache builder expects every table.
-				string path = Path.Combine(dir, table + ".json");
-				string body = File.Exists(path) ? File.ReadAllText(path).Trim() : "[]";
-				if (body.Length == 0 || body[0] != '[')
-				{
-					body = "[]";
-				}
-				if (!first)
-				{
-					sb.Append(',');
-				}
-				first = false;
-				sb.Append('"').Append(table).Append("\":").Append(body);
+				PackTable(packed, dir, table);
 			}
-			sb.Append('}');
-			byte[] msgpack = CPStore.JsonToMsgpack(sb.ToString());
-			return CP.BinarySerializer.Deserialize<SuiteMaster>(msgpack);
+			return CP.BinarySerializer.Deserialize<SuiteMaster>(packed.ToArray());
+		}
+
+		/// <summary>
+		/// The master data as the game's SuiteMaster: elsewhere on the thread pool. The page has one thread and collects
+		/// garbage only between frames, so there one table per frame (with progress); the packed result replaces the JSON
+		/// files (IndexedDB holds the whole folder in memory) and later visits only deserialize it.
+		/// </summary>
+		private static async UniTask<SuiteMaster> LoadMasterAsync(string dir, Action<string> onStatus, CancellationToken ct)
+		{
+			if (!ReSekai.ReSekaiWeb.Active)
+			{
+				return await UniTask.RunOnThreadPool(() => ReadMasterDirectory(dir), cancellationToken: ct);
+			}
+			string packedPath = Path.Combine(dir, PackedMaster);
+			var watch = System.Diagnostics.Stopwatch.StartNew();
+			byte[] packed;
+			if (File.Exists(packedPath))
+			{
+				packed = File.ReadAllBytes(packedPath);
+			}
+			else
+			{
+				List<string> tables = MasterTables();
+				MemoryStream stream = BeginPack(tables.Count);
+				for (int i = 0; i < tables.Count; i++)
+				{
+					PackTable(stream, dir, tables[i]);
+					if (i % 4 == 3)
+					{
+						onStatus?.Invoke($"5/5 解析主数据 {i + 1}/{tables.Count}");
+						await UniTask.Yield(ct);
+					}
+				}
+				packed = stream.ToArray();
+				ReSekai.ReSekaiCache.WriteAllBytes(packedPath, packed, replace: true);
+				foreach (string table in tables)
+				{
+					ReSekai.ReSekaiCache.TryDelete(Path.Combine(dir, table + ".json"));
+				}
+			}
+			Debug.Log($"[CPCdn] master data packed: {packed.Length >> 10} KB, {watch.ElapsedMilliseconds} ms");
+			onStatus?.Invoke("5/5 读取主数据…");
+			await UniTask.Yield(ct);
+			watch.Restart();
+			SuiteMaster suite = CP.BinarySerializer.Deserialize<SuiteMaster>(packed);
+			Debug.Log($"[CPCdn] master data read: {watch.ElapsedMilliseconds} ms");
+			return suite;
+		}
+
+		private static MemoryStream BeginPack(int tableCount)
+		{
+			var packed = new MemoryStream(32 << 20);
+			packed.WriteByte(0xde);
+			packed.WriteByte((byte)(tableCount >> 8));
+			packed.WriteByte((byte)tableCount);
+			return packed;
+		}
+
+		/// <summary>One map entry: the table name, then its rows. Skipped or absent tables are empty arrays (the cache builder expects every table).</summary>
+		private static void PackTable(MemoryStream packed, string dir, string table)
+		{
+			string path = Path.Combine(dir, table + ".json");
+			string body = File.Exists(path) ? File.ReadAllText(path).Trim() : "[]";
+			if (body.Length == 0 || body[0] != '[')
+			{
+				body = "[]";
+			}
+			byte[] key = Encoding.UTF8.GetBytes(table);
+			if (key.Length < 32)
+			{
+				packed.WriteByte((byte)(0xa0 | key.Length));
+			}
+			else
+			{
+				packed.WriteByte(0xd9);
+				packed.WriteByte((byte)key.Length);
+			}
+			packed.Write(key, 0, key.Length);
+			byte[] value = CPStore.JsonToMsgpack(body);
+			packed.Write(value, 0, value.Length);
 		}
 
 		private static async UniTask<(VersionInfo, string)> FetchVersionInfoAsync(Action<string> onStatus, CancellationToken ct)
@@ -244,6 +358,11 @@ namespace Sekai.CPEditor
 		private static async UniTask DownloadMasterAsync(string baseUrl, string dir, Action<string> onStatus, CancellationToken ct)
 		{
 			Directory.CreateDirectory(dir);
+			if (File.Exists(Path.Combine(dir, PackedMaster)))
+			{
+				// The page already packed this version's tables (and removed the JSON files).
+				return;
+			}
 			string missingList = Path.Combine(dir, "_absent.txt");
 			var absent = new HashSet<string>(File.Exists(missingList) ? File.ReadAllLines(missingList) : new string[0]);
 			var todo = MasterTables().Where(t => !SkipTables.Contains(t) && !absent.Contains(t) && !File.Exists(Path.Combine(dir, t + ".json"))).ToList();
@@ -322,7 +441,7 @@ namespace Sekai.CPEditor
 				await req.SendWebRequest().ToUniTask(cancellationToken: ct);
 				if (req.result != UnityWebRequest.Result.Success)
 				{
-					throw new Exception($"下载签名失败 {req.responseCode} {req.error}");
+					throw new Exception($"下载签名失败 {req.responseCode} {req.error}" + ReSekai.ReSekaiSource.OfficialHint(req.url, req.responseCode));
 				}
 				string setCookie = req.GetResponseHeader("Set-Cookie") ?? req.GetResponseHeader("set-cookie");
 				if (string.IsNullOrEmpty(setCookie))
@@ -352,7 +471,7 @@ namespace Sekai.CPEditor
 				await req.SendWebRequest().ToUniTask(cancellationToken: ct);
 				if (req.result != UnityWebRequest.Result.Success)
 				{
-					throw new Exception($"应用信息获取失败 {req.responseCode} {req.error}");
+					throw new Exception($"应用信息获取失败 {req.responseCode} {req.error}" + ReSekai.ReSekaiSource.OfficialHint(req.url, req.responseCode));
 				}
 				byte[] plain = APIManager.CreateCrypt().DecryptBytes(req.downloadHandler.data);
 				AppInfoResponse appInfo = CP.BinarySerializer.Deserialize<AppInfoResponse>(plain);
@@ -362,6 +481,18 @@ namespace Sekai.CPEditor
 				}
 				EnvironmentConfig.SetAppInfo(appInfo);
 			}
+		}
+
+		/// <summary>The mirror's index as the manifest (the page has no bundle meta to set up).</summary>
+		private static void InitMirror(global::Sekai.AssetBundleInfo index)
+		{
+			if (!ReSekai.ReSekaiWeb.Active)
+			{
+				AssetBundleMetaManager meta = CP.SingletonMonoBehaviour<AssetBundleMetaManager>.Instance;
+				meta.Initialize();
+				meta.SetAssetBundleMeta();
+			}
+			Bundles.InitializeWeb(index);
 		}
 
 		private static void InitBundles(bool localOnly)
@@ -447,7 +578,7 @@ namespace Sekai.CPEditor
 				try
 				{
 					onProgress?.Invoke($"{error}，第 {failures} 次重试…", info.AllProgress);
-					if (code == 403)
+					if (code == 403 && !ReSekai.ReSekaiSource.Mirror)
 					{
 						await EnsureCookieAsync(true, ct);
 						abm.RefreshSignedCookie();
@@ -529,7 +660,7 @@ namespace Sekai.CPEditor
 				}
 				if (req.result != UnityWebRequest.Result.Success)
 				{
-					throw new HttpStatusException(req.responseCode, $"{new Uri(url).Host} 返回 {req.responseCode} {req.error}");
+					throw new HttpStatusException(req.responseCode, $"{new Uri(url).Host} 返回 {req.responseCode} {req.error}" + ReSekai.ReSekaiSource.OfficialHint(url, req.responseCode));
 				}
 				return req.downloadHandler.data;
 			}
