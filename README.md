@@ -11,5 +11,14 @@ Project Sekai 的 Custom Profile 模拟，来自 ReSekai 的剪裁。
 | [SekaiCP](https://github.com/StarMoe-org/SekaiCP) | Custom Profile 模拟 | Windows / Android |
 | [SekaiMV](https://github.com/StarMoe-org/SekaiMV) | 3DMV 模拟 | Windows / Android |
 | [SekaiST](https://github.com/StarMoe-org/SekaiST) | 剧情模拟 | Windows / Android |
-| [SekaiSL](https://github.com/StarMoe-org/SekaiSL) | Solo Live 模拟 | Windows |
-| [SekaiMS](https://github.com/StarMoe-org/SekaiMS) | MySekai 模拟 | Windows |
+| [SekaiSL](https://github.com/StarMoe-org/SekaiSL) | Solo Live 模拟 | Windows / Android |
+| [SekaiMS](https://github.com/StarMoe-org/SekaiMS) | MySekai 模拟 | Windows（未发布） |
+
+## 使用本项目发布作品
+
+使用 SekaiCP 制作的视频、图片等作品，发布时请注明以下任意一种，或包含 MetaMiku 与 ReSekai 的同等表述：
+
+- `Tools: MetaMiku / ReSekai / SekaiCP`
+- `Tools: MetaMiku / ReSekai`
+
+Fork 版本可在其后自行添加声明，例如 `Tools: MetaMiku / ReSekai / SekaiCP / <Fork 名称>`。
