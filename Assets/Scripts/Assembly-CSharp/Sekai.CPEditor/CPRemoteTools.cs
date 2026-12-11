@@ -98,13 +98,13 @@ namespace ReSekai
 						+ "\"discard\":{\"type\":\"boolean\",\"default\":false,\"description\":\"离开编辑器时丢弃未保存的修改\"}}", "to"),
 					Description = "切换画面并等它加载完：title 开始面板、cards 名片列表、editor 打开某张名片编辑、new_card 新建名片（空白、模板或给定 JSON）。离开有未保存修改的编辑器要 discard=true 或先 editor save。" },
 				new Tool { Name = "cards", Run = (r, c) => r.Cards(c),
-					Schema = Schema("{\"action\":{\"type\":\"string\",\"enum\":[\"list\",\"get\",\"put\",\"delete\",\"copy\",\"reorder\",\"rename_profile\",\"set_profile\"],\"default\":\"list\"},"
+					Schema = Schema("{\"action\":{\"type\":\"string\",\"enum\":[\"list\",\"get\",\"put\",\"delete\",\"copy\",\"convert\",\"reorder\",\"rename_profile\",\"set_profile\"],\"default\":\"list\"},"
 						+ "\"profile_id\":{\"type\":\"integer\"},\"card_id\":{\"type\":\"integer\",\"description\":\"put 不给就新建\"},"
 						+ "\"card\":{\"type\":\"object\",\"description\":\"put：名片 JSON（格式同 get）\"},"
 						+ "\"to_profile_id\":{\"type\":\"integer\",\"description\":\"copy 到哪个名片组，默认同组\"},"
 						+ "\"order\":{\"type\":\"array\",\"items\":{\"type\":\"integer\"},\"description\":\"reorder：card_id 的新顺序\"},"
 						+ "\"name\":{\"type\":\"string\",\"description\":\"rename_profile 的新名字\"}}"),
-					Description = "直接读写存档里的名片数据（不经过编辑器）：list 名片组和名片、get 名片 JSON、put 写入/新建、delete、copy、reorder 排序、rename_profile 改组名、set_profile 设为展示中的名片组（0 = 不用自定义名片）。"
+					Description = "直接读写存档里的名片数据（不经过编辑器）：list 名片组和名片、get 名片 JSON、put 写入/新建、delete、copy、convert 把另一个服的名片转换成当前服的（存成新的一张）、reorder 排序、rename_profile 改组名、set_profile 设为展示中的名片组（0 = 不用自定义名片）。"
 						+ "编辑器打开时只能 list/get。put 不会重画缩略图：要更新缩略图就在编辑器里打开并 save。" },
 				new Tool { Name = "editor", Run = (r, c) => r.EditorTool(c),
 					Schema = Schema("{\"action\":{\"type\":\"string\",\"enum\":[\"elements\",\"get_json\",\"set_json\",\"add\",\"update\",\"delete\",\"duplicate\",\"layer\",\"select\",\"deselect\",\"undo\",\"redo\",\"revert\",\"save\",\"close\"],\"default\":\"elements\"},"
@@ -124,11 +124,13 @@ namespace ReSekai
 						+ "\"limit\":{\"type\":\"integer\",\"default\":100},\"offset\":{\"type\":\"integer\",\"default\":0}}"),
 					Description = "查素材编号：背景、立绘、卡面、称号、贴纸、形状、图标、字体、颜色等，返回 id 和名称，add 元素时用。" },
 				new Tool { Name = "account", Run = (r, c) => r.Account(c),
-					Schema = Schema("{\"action\":{\"type\":\"string\",\"enum\":[\"export_cards\",\"export_account\",\"import\",\"limits\"]},"
+					Schema = Schema("{\"action\":{\"type\":\"string\",\"enum\":[\"export_cards\",\"export_account\",\"import\",\"limits\",\"server\",\"answer\"]},"
 						+ "\"file\":{\"type\":\"string\",\"description\":\"import：导入文件夹里的文件名，不给就列出可选文件\"},"
+						+ "\"server\":{\"type\":\"string\",\"enum\":[\"jp\",\"cn\"],\"description\":\"server：切到哪个服；import：文件里的名片是哪个服的（默认当前服）\"},"
+						+ "\"index\":{\"type\":\"integer\",\"description\":\"answer：按第几个按钮，从 0 数\"},"
 						+ "\"elements\":{\"type\":\"integer\",\"description\":\"limits：每张名片最多几个元素，0 = 主数据的值\"},"
 						+ "\"text\":{\"type\":\"integer\",\"description\":\"limits：每个文字元素最多几个字，-1 = 原版，0 = 不限\"}}", "action"),
-					Description = "账号和文件：export_cards/export_account 导出到用户的导出文件夹（安卓 10 起是 Download/SekaiCP），import 从导入文件夹导入（要在 title 画面），limits 查看或修改编辑器上限（同设置页）。" },
+					Description = "账号和文件：export_cards/export_account 导出到用户的导出文件夹（安卓 10 起是 Download/SekaiCP），import 从导入文件夹导入（要在 title 画面），limits 查看或修改编辑器上限（同设置页），server 查看或切换日服/国服（切换要在 title 画面），answer 回答弹出的提问（status 的 question）。" },
 			};
 			return tools;
 		}
@@ -260,6 +262,8 @@ namespace ReSekai
 				["update"] = ReSekaiUpdate.ToJson(),
 				["screen"] = ScreenName(),
 				["scene"] = SceneName(),
+				["server"] = CPServer.IsCn ? "cn" : "jp",
+				["question"] = CPServerPrompt.Question,
 				["dialogs"] = Dialogs(),
 				["ready"] = OnTitle() ? CPBootDashboard.Current.IsReady : ScreenManager.ExistsInstance && !ScreenManager.Instance.IsUILayerWorking,
 				["window"] = new JArray(Screen.width, Screen.height),
@@ -749,7 +753,7 @@ namespace ReSekai
 		private static JObject CardJson(ProfileCardData data) => JObject.Parse(CPStore.ToJson(data));
 
 		/// <summary>Card JSON (any subset of the lists) to the game's card; missing lists become empty.</summary>
-		private static ProfileCardData CardFromJson(JObject json)
+		internal static ProfileCardData CardFromJson(JObject json)
 		{
 			var full = new JObject { ["version"] = (int?)json["version"] ?? ProfileCardData.DATA_VERSION };
 			foreach (string list in CardLists)
@@ -816,6 +820,7 @@ namespace ReSekai
 						{
 							["card_id"] = x.customProfileCardId,
 							["seq"] = x.seq,
+							["server"] = CPServer.Of(id, x.customProfileCardId) == CPServerKind.Cn ? "cn" : "jp",
 							["elements"] = x.customProfileCard?.ContentCount ?? 0
 						}))
 					});
@@ -832,7 +837,9 @@ namespace ReSekai
 				JObject json = c.Args["card"] as JObject ?? throw new ArgumentException("put 要给 card（名片 JSON）");
 				ProfileCardData data = CardFromJson(json);
 				int cardId = (int?)c.Args["card_id"] ?? NextCardId(suite, profileId);
+				CPServerKind server = suite.userCustomProfileCards.Any(x => x.customProfileId == profileId && x.customProfileCardId == cardId) ? CPServer.Of(profileId, cardId) : CPServer.Current;
 				CPStore.SaveCard(profileId, cardId, data, null);
+				CPServer.SetOf(profileId, cardId, server);
 				RefreshCardList();
 				c.Json(new JObject { ["profile_id"] = profileId, ["card_id"] = cardId, ["elements"] = data.ContentCount });
 				yield break;
@@ -851,9 +858,34 @@ namespace ReSekai
 				int toProfile = ProfileArg((int?)c.Args["to_profile_id"] ?? card.customProfileId);
 				int cardId = NextCardId(suite, toProfile);
 				ProfileCardData data = new ProfileCardData(card.customProfileCard ?? new ProfileCardData());
+				CPServerKind server = CPServer.Of(card.customProfileId, card.customProfileCardId);
 				CPStore.SaveCard(toProfile, cardId, data, null);
+				CPServer.SetOf(toProfile, cardId, server);
 				RefreshCardList();
 				c.Json(new JObject { ["profile_id"] = toProfile, ["card_id"] = cardId });
+				yield break;
+			}
+			case "convert":
+			{
+				UserCustomProfileCard card = FindCard(suite, c);
+				if (CPServer.Of(card.customProfileId, card.customProfileCardId) == CPServer.Current)
+				{
+					throw new InvalidOperationException($"这张已经是{CPServer.Name(CPServer.Current)}的名片；要转到另一个服，先在开始面板用 account action=server 切换");
+				}
+				if (!CPServer.CnReady)
+				{
+					UniTask prepare = CPServer.PrepareCnAsync(null, null, CancellationToken.None).Preserve();
+					while (!prepare.Status.IsCompleted())
+					{
+						yield return null;
+					}
+					prepare.GetAwaiter().GetResult();
+				}
+				ProfileCardData data = CPConvert.Convert(card.customProfileCard ?? new ProfileCardData(), CPServer.Current, out CPConvert.Report report);
+				int cardId = NextCardId(suite, card.customProfileId);
+				CPStore.SaveCard(card.customProfileId, cardId, data, null);
+				RefreshCardList();
+				c.Json(new JObject { ["profile_id"] = card.customProfileId, ["card_id"] = cardId, ["elements"] = data.ContentCount, ["note"] = report.ToString() });
 				yield break;
 			}
 			case "reorder":
@@ -1670,7 +1702,39 @@ namespace ReSekai
 				{
 					throw new FileNotFoundException("导入文件夹里没有 " + file);
 				}
-				c.Text(CPBootDashboard.Current.RemoteImport(path));
+				c.Text(CPBootDashboard.Current.RemoteImport(path, (string)c.Args["server"]));
+				break;
+			}
+			case "server":
+			{
+				string server = (string)c.Args["server"];
+				if (server != null)
+				{
+					if (!OnTitle())
+					{
+						throw new InvalidOperationException("切换要在开始面板做：先 navigate to=title");
+					}
+					CPBootDashboard.Current.RemoteServer(server == "cn" ? CPServerKind.Cn : CPServerKind.Jp);
+					IEnumerator<object> wait = WaitFor(() => !OnTitle() || !CPBootDashboard.Current.IsBusy, 600f, "国服资源");
+					while (wait.MoveNext())
+					{
+						yield return wait.Current;
+					}
+				}
+				c.Json(new JObject { ["server"] = CPServer.IsCn ? "cn" : "jp", ["status"] = OnTitle() ? CPBootDashboard.Current.StatusText : null });
+				break;
+			}
+			case "answer":
+			{
+				string[] labels = CPServerPrompt.Labels ?? throw new InvalidOperationException("现在没有提问");
+				int index = (int?)c.Args["index"] ?? -1;
+				if (index < 0 || index >= labels.Length)
+				{
+					c.Json(new JObject { ["question"] = CPServerPrompt.Question, ["buttons"] = new JArray(labels) });
+					break;
+				}
+				CPServerPrompt.Answer(index);
+				c.Text("已选：" + labels[index]);
 				break;
 			}
 			case "limits":

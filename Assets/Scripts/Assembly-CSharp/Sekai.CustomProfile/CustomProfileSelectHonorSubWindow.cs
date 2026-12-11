@@ -145,6 +145,7 @@ namespace Sekai.CustomProfile
 		{
 			startedLoadAssetCahceSet = new global::System.Collections.Generic.HashSet<global::Sekai.CustomProfile.CustomProfileSelectHonorSubWindow.TabIndex>();
 			global::System.Collections.Generic.List<global::Sekai.HonorUtility.ViewData> list = (from x in CustomProfileUtility.GetSelectableUserHonor()
+				where global::Sekai.CPEditor.CPServer.Has("honors", x.MasterData.id)
 				orderby x.MasterData.seq descending, x.GetHonorRarity()
 				select x).ToList();
 			global::System.Collections.Generic.Dictionary<int, global::Sekai.HonorUtility.HonorGroupData> dictionary = new global::System.Collections.Generic.Dictionary<int, global::Sekai.HonorUtility.HonorGroupData>(list.Count);

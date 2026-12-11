@@ -910,7 +910,8 @@ namespace Sekai.CustomProfile
 					}
 					GenerateShapeData data6 = new GenerateShapeData(profileCardData4.shapes[generalIndex]);
 					global::System.Runtime.CompilerServices.RuntimeHelpers.RunClassConstructor(typeof(CustomProfileUtility).TypeHandle);
-					buildContents.Add((InstantiateShapeContent(data6), profileCardData.shapes[generalIndex].objectData));
+					// SekaiCP: a card from the other server may hold one this server has not got.
+					if (GetShapeMasterData(data6.id) != null) buildContents.Add((InstantiateShapeContent(data6), profileCardData.shapes[generalIndex].objectData));
 					if ((uint)(buildContents.Count * -1431655765 + 715827882) < 1431655765u)
 					{
 						await global::Cysharp.Threading.Tasks.UniTask.DelayFrame(1, global::Cysharp.Threading.Tasks.PlayerLoopTiming.Update, cancelToken.Token);
@@ -944,7 +945,14 @@ namespace Sekai.CustomProfile
 				while (num21 < profileCardData.collections.Count && !cancelToken.IsCancellationRequested)
 				{
 					GenerateCollectionData generateCollectionData = new GenerateCollectionData(profileCardData.collections[generalIndex]);
-					MasterResource resource = collectionTable[generateCollectionData.id];
+					// SekaiCP: a card from the other server may hold one this server has not got; the rest of the card still opens.
+					if (!collectionTable.TryGetValue(generateCollectionData.id, out MasterResource resource))
+					{
+						global::CP.LogUtility.LogError($"コレクションが見つからないので、コンテンツの生成ができません[{generateCollectionData.id}]");
+						generalIndex++;
+						num21 = generalIndex;
+						continue;
+					}
 					global::System.Runtime.CompilerServices.RuntimeHelpers.RunClassConstructor(typeof(CustomProfileUtility).TypeHandle);
 					buildContents.Add((InstantiateCollectionContent(generateCollectionData, resource), profileCardData.collections[generalIndex].objectData));
 					if ((uint)(buildContents.Count * -1431655765 + 715827882) < 1431655765u)
@@ -1198,7 +1206,8 @@ namespace Sekai.CustomProfile
 					}
 					GenerateShapeData data4 = new GenerateShapeData(profileCardData2.shapes[generalIndex]);
 					global::System.Runtime.CompilerServices.RuntimeHelpers.RunClassConstructor(typeof(CustomProfileUtility).TypeHandle);
-					buildContents.Add((InstantiateShapeContent(data4), profileCardData.shapes[generalIndex].objectData));
+					// SekaiCP: a card from the other server may hold one this server has not got.
+					if (GetShapeMasterData(data4.id) != null) buildContents.Add((InstantiateShapeContent(data4), profileCardData.shapes[generalIndex].objectData));
 					if ((uint)(buildContents.Count * -1431655765 + 715827882) < 1431655765u)
 					{
 						await global::Cysharp.Threading.Tasks.UniTask.DelayFrame(1, global::Cysharp.Threading.Tasks.PlayerLoopTiming.Update, cancelToken.Token);
@@ -1232,7 +1241,14 @@ namespace Sekai.CustomProfile
 				while (num13 < profileCardData.collections.Count && !cancelToken.IsCancellationRequested)
 				{
 					GenerateCollectionData generateCollectionData = new GenerateCollectionData(profileCardData.collections[generalIndex]);
-					MasterResource resource = collectionTable[generateCollectionData.id];
+					// SekaiCP: a card from the other server may hold one this server has not got; the rest of the card still opens.
+					if (!collectionTable.TryGetValue(generateCollectionData.id, out MasterResource resource))
+					{
+						global::CP.LogUtility.LogError($"コレクションが見つからないので、コンテンツの生成ができません[{generateCollectionData.id}]");
+						generalIndex++;
+						num13 = generalIndex;
+						continue;
+					}
 					global::System.Runtime.CompilerServices.RuntimeHelpers.RunClassConstructor(typeof(CustomProfileUtility).TypeHandle);
 					buildContents.Add((InstantiateCollectionContent(generateCollectionData, resource), profileCardData.collections[generalIndex].objectData));
 					if ((uint)(buildContents.Count * -1431655765 + 715827882) < 1431655765u)
@@ -2251,7 +2267,7 @@ namespace Sekai.CustomProfile
 				}
 				else
 				{
-					global::System.Collections.Generic.List<global::Sekai.CustomProfile.UserCustomProfileResource> list2 = global::CP.SingletonMonoBehaviour<global::Sekai.UserDataManager>.Instance.userCustomProfileResources.FindAll((UserCustomProfileResource x) => x.ResourceType == type);
+					global::System.Collections.Generic.List<global::Sekai.CustomProfile.UserCustomProfileResource> list2 = global::Sekai.CPEditor.CPServer.Owned(global::CP.SingletonMonoBehaviour<global::Sekai.UserDataManager>.Instance.userCustomProfileResources.FindAll((UserCustomProfileResource x) => x.ResourceType == type));
 					global::System.Collections.Generic.List<global::Sekai.CustomProfile.UserCustomProfileResourceUsages> list3 = global::CP.SingletonMonoBehaviour<global::Sekai.UserDataManager>.Instance.userCustomProfileResourceUsages.FindAll((UserCustomProfileResourceUsages x) => x.customProfileId == profileId);
 					global::System.Collections.Generic.List<global::Sekai.CustomProfile.UserCustomProfileResource> copyResources = new global::System.Collections.Generic.List<global::Sekai.CustomProfile.UserCustomProfileResource>(list2.Count);
 					int resourceIndex;
@@ -2573,7 +2589,7 @@ namespace Sekai.CustomProfile
 		{
 			if (global::CP.SingletonMonoBehaviour<global::Sekai.MasterDataManager>.Instance.CustomProfileFont.ContainsKey(fontId))
 			{
-				textMeshPro.font = global::CP.SingletonMonoBehaviour<global::Sekai.AssetManager>.Instance.LoadAssetBundle<global::TMPro.TMP_FontAsset>("custom_profile/font", global::CP.SingletonMonoBehaviour<global::Sekai.MasterDataManager>.Instance.CustomProfileFont[fontId].fontName);
+				textMeshPro.font = global::Sekai.CPEditor.CPServer.LoadFont(global::CP.SingletonMonoBehaviour<global::Sekai.MasterDataManager>.Instance.CustomProfileFont[fontId].fontName);
 			}
 			else
 			{
@@ -2654,9 +2670,9 @@ namespace Sekai.CustomProfile
 				while (true)
 				{
 					CollectionData collectionData = collections[num2];
-					if (collectionData != null)
+					// SekaiCP: a card from the other server may hold one this server has not got.
+					if (collectionData != null && dictionary.TryGetValue(collectionData.id, out UserCustomProfileResource userCustomProfileResource))
 					{
-						UserCustomProfileResource userCustomProfileResource = dictionary[collectionData.id];
 						userCustomProfileResource.quantity += -1;
 					}
 					if (num2 + 1 >= collections.Count)

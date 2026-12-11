@@ -313,7 +313,7 @@ namespace Sekai.CustomProfile
 				global::TMPro.TextMeshProUGUI value = UnityEngine.Object.Instantiate(textMeshProUGUI, textMeshProUGUI.transform.parent);
 				dictionary[item.Key] = value;
 				textMeshes[item.Key].gameObject.name = customProfileFont[item.Key].name;
-				textMeshes[item.Key].font = global::CP.SingletonMonoBehaviour<global::Sekai.AssetManager>.Instance.LoadAssetBundle<global::TMPro.TMP_FontAsset>("custom_profile/font", customProfileFont[item.Key].fontName);
+				textMeshes[item.Key].font = global::Sekai.CPEditor.CPServer.LoadFont(customProfileFont[item.Key].fontName);
 				global::UnityEngine.Material fontMaterial = textMeshes[item.Key].fontMaterial;
 				global::System.Runtime.CompilerServices.RuntimeHelpers.RunClassConstructor(typeof(global::TMPro.ShaderUtilities).TypeHandle);
 				if (fontMaterial is null)

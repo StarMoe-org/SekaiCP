@@ -87,7 +87,7 @@ namespace Sekai.CPEditor
 			// --- stamps, custom profile resources, omikuji ---
 			s.userStamps = M.GetMasterStampMap().Keys.Select(id => new UserStamp { userId = MockUserId, stampId = id, obtainedAt = (ulong)now }).ToArray();
 			var resources = new List<UserCustomProfileResource>();
-			foreach (var pair in M.CustomProfileResourcesTable)
+			foreach (var pair in M.AllCustomProfileResources)
 			{
 				foreach (MasterResource res in pair.Value)
 				{

@@ -164,7 +164,7 @@ namespace Sekai.CustomProfile
 				global::Sekai.StampUtility.StampViewPage.Favorite1 => stampListDataService.CollectValidUserFavoriteStamps(0), 
 				global::Sekai.StampUtility.StampViewPage.Text => stampListDataService.CollectUserTextStamps(_stampModels, _currentSortMode, _currentSortOrder, true), 
 				_ => stampListDataService.CollectUserCharacterStamps(_stampModels, _filteringCharacterIds, _isOtherChecked, _currentSortMode, _currentSortOrder), 
-			})).Select((global::Sekai.UserStamp x) =>
+			})).Where(x => global::Sekai.CPEditor.CPServer.Has("stamps", x.stampId)).Select((global::Sekai.UserStamp x) =>
 			{
 				global::Sekai.StampSettingCell.ViewData viewData = new global::Sekai.StampSettingCell.ViewData
 				{

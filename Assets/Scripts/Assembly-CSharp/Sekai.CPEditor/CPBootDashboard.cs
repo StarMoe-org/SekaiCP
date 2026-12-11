@@ -76,14 +76,32 @@ namespace Sekai.CPEditor
 			return null;
 		}
 
+		internal bool IsBusy => launcher.Busy;
+
+		internal string StatusText => launcher.Status;
+
+		/// <summary>Remote control: switch to the other game server's cards. Downloading what it needs is a job.</summary>
+		internal void RemoteServer(CPServerKind server)
+		{
+			if (!IsReady)
+			{
+				throw new InvalidOperationException("开始面板正在忙：" + launcher.Status);
+			}
+			if (server == CPServerKind.Cn && !CPServer.Available)
+			{
+				throw new InvalidOperationException("网页版没有国服模式");
+			}
+			SwitchServerAsync(server).Forget();
+		}
+
 		/// <summary>Remote control: import a file like the files panel does; returns the status line.</summary>
-		internal string RemoteImport(string path)
+		internal string RemoteImport(string path, string server)
 		{
 			if (launcher.Busy)
 			{
 				throw new InvalidOperationException("开始面板正在忙：" + launcher.Status);
 			}
-			ImportAccount(path);
+			Import(path, server == "cn" || server == null && (CPServer.IsCn || CPStore.IsCnExport(path)) ? CPServerKind.Cn : CPServerKind.Jp);
 			return launcher.Status;
 		}
 
@@ -104,12 +122,8 @@ namespace Sekai.CPEditor
 				Page = "名片",
 				MasterUrl = () => EnvironmentConfig.MasterDataBaseUrl,
 				SetMasterUrl = url => EnvironmentConfig.MasterDataBaseUrl = url,
-				SourceNames = new[] { "GitHub", "ghfast", "gh-proxy" },
-				SourceUrls = new[]
-				{
-					EnvironmentConfig.DEFAULT_MASTER_DATA_BASE_URL, EnvironmentConfig.MIRROR_GHFAST_MASTER_DATA_BASE_URL,
-					EnvironmentConfig.MIRROR_GHPROXY_MASTER_DATA_BASE_URL
-				},
+				SourceNames = EnvironmentConfig.MasterDataSourceNames,
+				SourceUrls = EnvironmentConfig.MasterDataSourceUrls,
 				Sync = force => SyncAsync(force).Forget(),
 				CacheCleaned = () => CP.SingletonMonoBehaviour<AssetBundleManager>.Instance.ClearCache(),
 				RemoteCan = "进入名片、编辑和保存名片、截图、导入导出",
@@ -153,7 +167,7 @@ namespace Sekai.CPEditor
 
 		private void Update()
 		{
-			if (Input.GetKeyDown(KeyCode.Escape)) launcher.Back();
+			if (Input.GetKeyDown(KeyCode.Escape) && !CPServerPrompt.Open) launcher.Back();
 			if (picking) TakePicked();
 		}
 
@@ -199,7 +213,41 @@ namespace Sekai.CPEditor
 				await PreloadAsync(ct);
 				launcher.Status = $"就绪  数据 {EnvironmentConfig.VersionData.DataVersion}  账号：{CPStore.SourceLabel}";
 			}
+			if (CPServer.IsCn)
+			{
+				string status = launcher.Status;
+				try
+				{
+					await PrepareCnAsync(ct);
+					launcher.Status = status;
+				}
+				catch (Exception ex) when (!(ex is OperationCanceledException))
+				{
+					Debug.LogException(ex);
+					CPServer.Current = CPServerKind.Jp;
+					launcher.Status = "国服资源准备失败，先用日服：" + ex.Message;
+				}
+			}
 			ready = true;
+		}
+
+		private UniTask PrepareCnAsync(CancellationToken ct) => CPServer.PrepareCnAsync(SetStatus, p => launcher.Progress = p, ct);
+
+		private async UniTaskVoid SwitchServerAsync(CPServerKind server)
+		{
+			if (server == CPServer.Current) return;
+			if (server == CPServerKind.Cn)
+			{
+				bool done = false;
+				await launcher.Run("正在准备国服资源", false, async ct =>
+				{
+					await PrepareCnAsync(ct);
+					done = true;
+				});
+				if (!done) return;
+			}
+			CPServer.Current = server;
+			launcher.Status = $"已切换到{CPServer.Name(server)}";
 		}
 
 		private async UniTask PreloadAsync(CancellationToken ct)
@@ -384,9 +432,21 @@ namespace Sekai.CPEditor
 
 		private void ImportAccount(string path)
 		{
+			if (!CPServer.IsCn || CPStore.IsCnExport(path))
+			{
+				Import(path, CPStore.IsCnExport(path) ? CPServerKind.Cn : CPServerKind.Jp);
+				return;
+			}
+			CPServerPrompt.Show("这个文件里的名片是哪个服的？", "选日服的话，打开名片时会问要不要转换成国服名片。", new CPServerPrompt.Choice { Label = "取消" },
+				new CPServerPrompt.Choice { Label = CPServer.Names[0], Action = () => Import(path, CPServerKind.Jp) },
+				new CPServerPrompt.Choice { Label = CPServer.Names[1], Action = () => Import(path, CPServerKind.Cn) });
+		}
+
+		private void Import(string path, CPServerKind server)
+		{
 			try
 			{
-				launcher.Status = CPStore.Import(path);
+				launcher.Status = CPStore.Import(path, server);
 				LoadFormFromSuite();
 			}
 			catch (Exception ex)
@@ -450,10 +510,10 @@ namespace Sekai.CPEditor
 
 		private void OnGUI()
 		{
-			Rect body = launcher.Begin();
-			if (launcher.Page == 1)
+			Rect body = launcher.Begin(CPServerPrompt.Open);
+			if (launcher.Page != 0)
 			{
-				launcher.DrawSettings(body);
+				launcher.DrawPage(body);
 			}
 			else if (body.width < 720f)
 			{
@@ -604,6 +664,12 @@ namespace Sekai.CPEditor
 				PendingAnotherProfile = null;
 				Enter();
 			}
+			if (CPServer.Available)
+			{
+				Rect choice = row.FromRight(G.SegmentedWidth(CPServer.Names, 14), 44f);
+				int server = G.Segmented(choice, CPServer.Names, (int)CPServer.Current, 14, -1, new[] { "名片按日服显示和导出", "名片按国服的字体和素材显示、导出；第一次会下载约 70 MB" });
+				if (server >= 0) SwitchServerAsync((CPServerKind)server).Forget();
+			}
 			if (G.Button(row.FromRight(compact ? 64f : 78f), "应用", ReSekaiIcon.None, G.Look.Panel, false, "把上面填的写进账号", null, 14, ReSekaiIcon.None, null, true)) ApplyForm();
 			const string again = "重新生成全满账号";
 			float againWidth = G.ButtonWidth(again, ReSekaiIcon.Refresh, 13, 44f, null, ReSekaiIcon.None, null, false, 14f);
@@ -630,8 +696,8 @@ namespace Sekai.CPEditor
 			{
 				G.Text(col.Take(26f, 8f), "导入", 18, G.TextColor, true);
 				string hint = CPAndroidFiles.Active
-					? "选择抓包得到的 suite/user（账号）或 user/…/profile（他人名片）文件，JSON 或 msgpack 都行。"
-					: "把抓包得到的 suite/user（账号）或 user/…/profile（他人名片）放进导入文件夹，JSON 或 msgpack 都行。";
+					? "选择导出的名片，或抓包得到的 suite/user（账号）、user/…/profile（他人名片）文件，JSON 或 msgpack 都行。"
+					: "把导出的名片，或抓包得到的 suite/user（账号）、user/…/profile（他人名片）放进导入文件夹，JSON 或 msgpack 都行。";
 				float hintHeight = G.ParagraphHeight(hint, 13, col.W);
 				G.Paragraph(col.Take(hintHeight, 14f), hint, 13, G.TextDim);
 			}
@@ -654,7 +720,7 @@ namespace Sekai.CPEditor
 				y += 38f;
 			}
 			float half = (export.width - 10f) / 2f;
-			if (G.Button(new Rect(export.x, y, half, 48f), "导出名片", ReSekaiIcon.Upload, G.Look.Panel, false, null, null, 14, ReSekaiIcon.None, null, true)) Export(CPStore.ExportCards);
+			if (G.Button(new Rect(export.x, y, half, 48f), "导出名片", ReSekaiIcon.Upload, G.Look.Panel, false, null, null, 14, ReSekaiIcon.None, null, true)) Export(ExportCards);
 			if (G.Button(new Rect(export.x + half + 10f, y, half, 48f), "导出整个账号", ReSekaiIcon.Upload, G.Look.Panel, false, null, null, 14, ReSekaiIcon.None, null, true)) Export(CPStore.ExportSuite);
 			if (!compact && CPAndroidFiles.Active)
 			{
@@ -702,6 +768,12 @@ namespace Sekai.CPEditor
 			GUI.enabled = was;
 			if (import != null) ImportAccount(import);
 			else if (look != null) ViewAnother(look);
+		}
+
+		private static string ExportCards()
+		{
+			string path = CPStore.ExportCards(out int left);
+			return left > 0 ? $"{path}（只有{CPServer.Name(CPServer.Current)}名片，另外 {left} 张{CPServer.Name(1 - CPServer.Current)}的没导出）" : path;
 		}
 
 		private void Export(Func<string> export)

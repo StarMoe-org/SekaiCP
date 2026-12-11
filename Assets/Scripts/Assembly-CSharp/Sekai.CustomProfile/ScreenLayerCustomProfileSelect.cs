@@ -655,7 +655,13 @@ namespace Sekai.CustomProfile
 			OnUpdateReorderableList(selectedProfileId, useReorderApi: true);
 		}
 
-		private async void OnClickEdit()
+		private void OnClickEdit()
+		{
+			// SekaiCP: asks first about a card made for the other server, which would look wrong.
+			global::Sekai.CPEditor.CPServerPrompt.OpenCard(selectedProfileId, GetSelectedCardId(), OpenEditor, OnCreateNewCard).Forget();
+		}
+
+		private async void OpenEditor()
 		{
 			int profileId = selectedProfileId;
 			global::System.Runtime.CompilerServices.RuntimeHelpers.RunClassConstructor(typeof(CustomProfileUtility).TypeHandle);
@@ -996,8 +1002,10 @@ namespace Sekai.CustomProfile
 		private async global::Cysharp.Threading.Tasks.UniTask OnSaveCard(global::UnityEngine.Texture2D texture, ProfileCardData cardData)
 		{
 			global::System.Runtime.CompilerServices.RuntimeHelpers.RunClassConstructor(typeof(CustomProfileUtility).TypeHandle);
-			if (await CustomProfileUtility.SaveCardAPI(thumbnailData: CustomProfileUtility.EncodeCardTexture(texture), profileId: selectedProfileId, cardId: GetUnuseCardId(), cardData: cardData))
+			int copyId = GetUnuseCardId();
+			if (await CustomProfileUtility.SaveCardAPI(thumbnailData: CustomProfileUtility.EncodeCardTexture(texture), profileId: selectedProfileId, cardId: copyId, cardData: cardData))
 			{
+				global::Sekai.CPEditor.CPServer.SetOf(selectedProfileId, copyId, global::Sekai.CPEditor.CPServer.Of(_selectedCopyProfileId, _selectedCopyCardId));
 				global::UnityEngine.GameObject copyEffectObject = _copyEffectObject;
 				currentState = SelectCellState.Default;
 				copyEffectObject.SetActive(value: false);

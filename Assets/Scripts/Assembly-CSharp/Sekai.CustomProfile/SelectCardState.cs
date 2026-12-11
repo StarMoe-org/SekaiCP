@@ -26,7 +26,7 @@ namespace Sekai.CustomProfile
 		public void OnEnter()
 		{
 			scrollView.gameObject.SetActive(value: true);
-			targetCards = CustomProfileUtility.GetSelectableUserCards(owner.RarityFilter, owner.CharacterIdFilter, owner.SortType, owner.SortOrderBy);
+			targetCards = CustomProfileUtility.GetSelectableUserCards(owner.RarityFilter, owner.CharacterIdFilter, owner.SortType, owner.SortOrderBy).FindAll(x => global::Sekai.CPEditor.CPServer.Has("cards", x.card.cardId));
 			instanceTable = new global::System.Collections.Generic.Dictionary<int, global::Sekai.CustomProfile.MemberCardButton>(targetCards.Count);
 			global::System.Collections.Generic.List<global::Sekai.CustomProfile.ProfileContentViewBase> list = owner.PlacedContents.FindAll((ProfileContentViewBase x) => x.Type == ContentType.CardMember && x.IsValid);
 			placedCards = new global::System.Collections.Generic.List<global::Sekai.CustomProfile.CardMemberContentViewBase>(list.Count);
@@ -55,7 +55,7 @@ namespace Sekai.CustomProfile
 			owner.ActiveEmpty = list3.Count < 1;
 			owner.onUpdateSortOption = () =>
 			{
-				targetCards = CustomProfileUtility.GetSelectableUserCards(owner.RarityFilter, owner.CharacterIdFilter, owner.SortType, owner.SortOrderBy);
+				targetCards = CustomProfileUtility.GetSelectableUserCards(owner.RarityFilter, owner.CharacterIdFilter, owner.SortType, owner.SortOrderBy).FindAll(x => global::Sekai.CPEditor.CPServer.Has("cards", x.card.cardId));
 				global::System.Collections.Generic.List<(global::Sekai.UserCard, int, bool)> list4 = targetCards;
 				scrollView.Refresh(list4.Count, resetContentPosition: false);
 			};

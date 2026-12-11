@@ -100,17 +100,23 @@ namespace Sekai
 
 		public global::System.Collections.Generic.Dictionary<int, global::Sekai.CustomProfile.MasterTextColor> CustomProfileTextColors => cachedMaster.customProfileTextColors;
 
-		public global::System.Collections.Generic.Dictionary<global::Sekai.CustomProfile.ResourceType, global::System.Collections.Generic.List<global::Sekai.CustomProfile.MasterResource>> CustomProfileResourcesTable => cachedMaster.customProfileResourcesTable;
+		public global::System.Collections.Generic.Dictionary<global::Sekai.CustomProfile.ResourceType, global::System.Collections.Generic.List<global::Sekai.CustomProfile.MasterResource>> CustomProfileResourcesTable => global::Sekai.CPEditor.CPServer.Resources(cachedMaster.customProfileResourcesTable);
 
-		public global::System.Collections.Generic.List<global::Sekai.MasterCustomProfileCharacterIconResource> CustomProfileCharacterIconResources => cachedMaster.customProfileCharacterIconResources;
+		/// <summary>SekaiCP: the JP server's, also in CN mode.</summary>
+		public global::System.Collections.Generic.Dictionary<global::Sekai.CustomProfile.ResourceType, global::System.Collections.Generic.List<global::Sekai.CustomProfile.MasterResource>> AllCustomProfileResources => cachedMaster.customProfileResourcesTable;
 
-		public global::System.Collections.Generic.List<global::Sekai.MasterCustomProfileMaterialResource> CustomProfileMaterialResources => cachedMaster.customProfileMaterialResources;
+		public global::System.Collections.Generic.List<global::Sekai.MasterCustomProfileCharacterIconResource> CustomProfileCharacterIconResources => global::Sekai.CPEditor.CPServer.Icons(cachedMaster.customProfileCharacterIconResources);
 
-		public global::System.Collections.Generic.List<global::Sekai.MasterCustomProfileUserInterfaceIconResource> CustomProfileUserInterfaceIconResources => cachedMaster.customProfileUserInterfaceIconResources;
+		public global::System.Collections.Generic.List<global::Sekai.MasterCustomProfileMaterialResource> CustomProfileMaterialResources => global::Sekai.CPEditor.CPServer.Icons(cachedMaster.customProfileMaterialResources);
+
+		public global::System.Collections.Generic.List<global::Sekai.MasterCustomProfileUserInterfaceIconResource> CustomProfileUserInterfaceIconResources => global::Sekai.CPEditor.CPServer.Icons(cachedMaster.customProfileUserInterfaceIconResources);
 
 		public global::System.Collections.Generic.List<global::Sekai.CustomProfile.MasterResourceExcludeCard> CustomProfileMemberResourceExcludeCards => cachedMaster.customProfileMemberResourceExcludeCards;
 
-		public global::System.Collections.Generic.Dictionary<int, global::Sekai.CustomProfile.MasterFont> CustomProfileFont => cachedMaster.customProfileTextFonts;
+		public global::System.Collections.Generic.Dictionary<int, global::Sekai.CustomProfile.MasterFont> CustomProfileFont => global::Sekai.CPEditor.CPServer.Fonts(cachedMaster.customProfileTextFonts);
+
+		/// <summary>SekaiCP: the JP server's, also in CN mode.</summary>
+		public global::System.Collections.Generic.Dictionary<int, global::Sekai.CustomProfile.MasterFont> AllCustomProfileFonts => cachedMaster.customProfileTextFonts;
 
 		public global::System.Collections.Generic.Dictionary<int, global::Sekai.CustomProfile.MasterCustomProfileCollectionGacha> CustomProfileCollectionGacha => cachedMaster.customProfileGachas;
 

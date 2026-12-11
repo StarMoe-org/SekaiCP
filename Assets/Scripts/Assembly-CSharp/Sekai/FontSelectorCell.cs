@@ -35,7 +35,7 @@ namespace Sekai
 		public void Setup(global::Sekai.CustomProfile.MasterFont master)
 		{
 			selected.SetActive(value: false);
-			text.font = global::CP.SingletonMonoBehaviour<global::Sekai.AssetManager>.Instance.LoadAssetBundle<global::TMPro.TMP_FontAsset>("custom_profile/font", master.fontName);
+			text.font = global::Sekai.CPEditor.CPServer.LoadFont(master.fontName);
 			button.onClick.RemoveAllListeners();
 			button.onClick.AddListener(() =>
 			{

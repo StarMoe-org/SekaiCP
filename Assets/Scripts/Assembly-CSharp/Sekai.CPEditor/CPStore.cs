@@ -311,6 +311,7 @@ namespace Sekai.CPEditor
 			}
 			Suite.userCustomProfileCards = cards.ToArray();
 			EnsureProfile(profileId);
+			CPServer.SetOf(profileId, cardId, CPServer.Current);
 			Push(ProfilePartial());
 			return true;
 		}
@@ -319,6 +320,7 @@ namespace Sekai.CPEditor
 		{
 			Suite.userCustomProfileCards = Suite.userCustomProfileCards
 				.Where(c => !(c.customProfileId == profileId && c.customProfileCardId == cardId)).ToArray();
+			CPServer.SetOf(profileId, cardId, CPServerKind.Jp);
 			Push(ProfilePartial());
 			return true;
 		}
@@ -408,11 +410,17 @@ namespace Sekai.CPEditor
 
 		/// <summary>
 		/// A captured suite/user (it has cards) replaces the account.
-		/// A file with only custom profile lists (an export) adds its profiles and cards.
+		/// A file with only custom profile lists (an export) adds its profiles and cards; so does the JSON of one card
+		/// (what the remote control's cards get returns). The cards are for <paramref name="server"/>.
 		/// </summary>
-		public static string Import(string path)
+		public static string Import(string path, CPServerKind server)
 		{
-			SuiteUser s = FromBytesOrJson<SuiteUser>(File.ReadAllBytes(path));
+			byte[] bytes = File.ReadAllBytes(path);
+			if (IsCard(bytes))
+			{
+				return ImportCard(System.Text.Encoding.UTF8.GetString(bytes), server);
+			}
+			SuiteUser s = FromBytesOrJson<SuiteUser>(bytes);
 			if (s == null)
 			{
 				throw new Exception("读不出数据");
@@ -420,6 +428,10 @@ namespace Sekai.CPEditor
 			if (s.userCards != null && s.userCards.Length > 0)
 			{
 				Use(s);
+				foreach (UserCustomProfileCard c in Suite.userCustomProfileCards)
+				{
+					CPServer.SetOf(c.customProfileId, c.customProfileCardId, server);
+				}
 				SourceLabel = "导入：" + Path.GetFileName(path);
 				return $"已导入账号 {s.userGamedata?.name}（{s.userCards.Length} 张卡，{s.userCustomProfileCards?.Length ?? 0} 张名片）";
 			}
@@ -436,12 +448,45 @@ namespace Sekai.CPEditor
 			{
 				cards.RemoveAll(x => x.customProfileId == c.customProfileId && x.customProfileCardId == c.customProfileCardId);
 				cards.Add(c);
+				CPServer.SetOf(c.customProfileId, c.customProfileCardId, server);
 				EnsureProfile(c.customProfileId);
 			}
 			Suite.userCustomProfileCards = cards.ToArray();
 			Push(ProfilePartial());
-			return $"已导入 {s.userCustomProfileCards?.Length ?? 0} 张名片";
+			return $"已导入 {s.userCustomProfileCards?.Length ?? 0} 张{CPServer.Name(server)}名片";
 		}
+
+		/// <summary>One card's own JSON: it has the element lists at the top, no profile around it.</summary>
+		private static bool IsCard(byte[] bytes)
+		{
+			int i = Array.FindIndex(bytes, b => b == '{' || b > 0x7f && b != 0xEF && b != 0xBB && b != 0xBF);
+			if (i < 0 || bytes[i] != '{')
+			{
+				return false;
+			}
+			string json = System.Text.Encoding.UTF8.GetString(bytes);
+			return json.Contains("\"texts\"") && !json.Contains("\"userCustomProfile") && Newtonsoft.Json.Linq.JObject.Parse(json.TrimStart('\uFEFF'))["texts"] != null;
+		}
+
+		/// <summary>Into the first group with room (the game shows 10 cards in each of 10 groups).</summary>
+		private static string ImportCard(string json, CPServerKind server)
+		{
+			ProfileCardData data = ReSekai.ReSekaiRemote.CardFromJson(Newtonsoft.Json.Linq.JObject.Parse(json.TrimStart('\uFEFF')));
+			for (int profileId = 1; profileId <= 10; profileId++)
+			{
+				for (int cardId = 1; cardId <= 10; cardId++)
+				{
+					if (Suite.userCustomProfileCards.Any(c => c.customProfileId == profileId && c.customProfileCardId == cardId)) continue;
+					SaveCard(profileId, cardId, data, null);
+					CPServer.SetOf(profileId, cardId, server);
+					return $"已导入 1 张{CPServer.Name(server)}名片，在第 {profileId} 组最后";
+				}
+			}
+			throw new Exception("10 组名片都满了");
+		}
+
+		/// <summary>Our exports say it in the file name.</summary>
+		public static bool IsCnExport(string path) => Path.GetFileName(path).IndexOf("custom_profile_cn_", StringComparison.OrdinalIgnoreCase) >= 0;
 
 		public static GetAnotherProfileResponse ReadAnotherProfile(string path)
 		{
@@ -453,8 +498,23 @@ namespace Sekai.CPEditor
 			return r;
 		}
 
-		/// <summary>userCustomProfiles + userCustomProfileCards, as in suite/user.</summary>
-		public static string ExportCards() => SaveExport("custom_profile_", ToJson(ProfilePartial()));
+		/// <summary>userCustomProfiles + userCustomProfileCards, as in suite/user: the cards for the current server.</summary>
+		public static string ExportCards() => ExportCards(out _);
+
+		/// <param name="left">How many cards of the other server are not in it.</param>
+		public static string ExportCards(out int left)
+		{
+			CPServerKind server = CPServer.Current;
+			UserCustomProfileCard[] all = Suite.userCustomProfileCards;
+			SuiteUser partial = ProfilePartial();
+			partial.userCustomProfileCards = all.Where(c => CPServer.Of(c.customProfileId, c.customProfileCardId) == server).ToArray();
+			left = all.Length - partial.userCustomProfileCards.Length;
+			if (left > 0 && partial.userCustomProfileCards.Length == 0)
+			{
+				throw new Exception($"没有{CPServer.Name(server)}名片（{left} 张都是{CPServer.Name(1 - server)}的），打开一张转换后再导出");
+			}
+			return SaveExport(server == CPServerKind.Cn ? "custom_profile_cn_" : "custom_profile_", ToJson(partial));
+		}
 
 		/// <summary>The whole account, as suite/user.</summary>
 		public static string ExportSuite() => SaveExport("suite_user_", ToJson(Suite));
