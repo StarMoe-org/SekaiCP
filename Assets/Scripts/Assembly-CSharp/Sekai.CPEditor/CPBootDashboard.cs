@@ -533,8 +533,7 @@ namespace Sekai.CPEditor
 
 		private static void Heading(Rect r, string title, string note)
 		{
-			float w = G.Measure(title, 15, true);
-			G.Text(new Rect(r.x, r.y, w + 4f, r.height), title, 15, G.TextColor, true);
+			float w = G.Title(r, title, 15);
 			if (note != null) G.Line(new Rect(r.x + w + 12f, r.y + 1f, r.width - w - 12f, r.height), note, 12, G.TextDim);
 		}
 
@@ -547,7 +546,9 @@ namespace Sekai.CPEditor
 
 			float barHeight = compact ? 68f : 112f;
 			Rect bar = new Rect(rect.x + pad, rect.yMax - barHeight, rect.width - pad * 2f, barHeight);
-			G.Fill(new Rect(bar.x, bar.y, bar.width, 1f), G.Hairline);
+			// The bar is a shade off the panel's white, under a hairline that runs the panel's width.
+			G.RoundCorners(new Rect(rect.x, bar.y, rect.width, rect.yMax - bar.y), new Vector4(0f, 0f, 20f, 20f), G.Hex(0xFAFAFE));
+			G.Fill(new Rect(rect.x, bar.y, rect.width, 1.5f), G.Hairline);
 			Rect actions = compact ? new Rect(bar.x, bar.y + 10f, bar.width, 48f) : new Rect(bar.x, bar.y + 14f, bar.width, 84f);
 			if (!launcher.DrawBusy(actions)) DrawAccountActions(actions, compact);
 
@@ -624,7 +625,7 @@ namespace Sekai.CPEditor
 		{
 			bool leader = i == 0;
 			G.Round(r, 14f, G.Raised);
-			if (leader) G.RoundOutline(r, 14f, 1.5f, G.Accent(0.7f));
+			if (leader) G.RoundOutline(r, 14f, 2f, G.AccentLight);
 			Rect art = new Rect(r.x + 10f, r.y + 10f, r.width - 20f, 70f);
 			G.Round(art, 10f, G.Ground);
 			G.RoundOutline(art, 10f, 1f, G.Hairline);

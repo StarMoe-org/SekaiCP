@@ -133,7 +133,7 @@ namespace Sekai.CPEditor
 			if (current != this) return;
 			GUI.depth = -900;
 			G.Begin();
-			G.Fill(G.Full, new Color(0f, 0f, 0f, 0.62f));
+			G.Fill(G.Full, G.ModalScrim);
 			Rect area = G.Area;
 			float w = Mathf.Min(520f, area.width - 32f);
 			float text = G.ParagraphHeight(body, 14, w - 52f);
