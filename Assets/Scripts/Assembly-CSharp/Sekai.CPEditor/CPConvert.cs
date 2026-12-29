@@ -32,9 +32,9 @@ namespace Sekai.CPEditor
 			{
 				var parts = new List<string>();
 				string to = CPServer.Name(To);
-				if (Missing > 0) parts.Add($"{Missing} 个{to}没有的素材已去掉");
-				if (Fonts > 0) parts.Add($"{Fonts} 段文字的字体{to}没有，换成了 1 号字体");
-				if (Characters.Count > 0) parts.Add($"{to}字体里没有这些字：" + string.Join(" ", Characters));
+				if (Missing > 0) parts.Add($"已移除 {Missing} 个{to}没有的素材");
+				if (Fonts > 0) parts.Add($"{Fonts} 段文字所用的字体{to}没有，已改用 1 号字体");
+				if (Characters.Count > 0) parts.Add($"{to}字体缺少以下文字：" + string.Join(" ", Characters));
 				return string.Join("；", parts);
 			}
 		}

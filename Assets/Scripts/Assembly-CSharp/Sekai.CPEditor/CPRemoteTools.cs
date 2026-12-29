@@ -201,7 +201,7 @@ namespace ReSekai
 			}
 			if (editor.IsSaving)
 			{
-				throw new InvalidOperationException("正在保存，稍后再试");
+				throw new InvalidOperationException("正在保存，请稍后再试");
 			}
 			return editor;
 		}
@@ -794,7 +794,7 @@ namespace ReSekai
 		private IEnumerator Cards(Call c)
 		{
 			string action = (string)c.Args["action"] ?? "list";
-			SuiteUser suite = CPStore.Suite ?? throw new InvalidOperationException("账号还没加载（status 的 ready 为 true 后再试）");
+			SuiteUser suite = CPStore.Suite ?? throw new InvalidOperationException("数据尚未同步完成，请在 status 的 ready 为 true 后再试");
 			if (action != "list" && action != "get" && FindObjectOfType<ScreenLayerCustomProfileCardEditor>() != null)
 			{
 				throw new InvalidOperationException("编辑器打开时只能读：先 editor action=close");
@@ -1631,7 +1631,7 @@ namespace ReSekai
 		{
 			if (CPStore.Suite == null || !CPCdn.IsReady)
 			{
-				throw new InvalidOperationException("主数据还没加载（status 的 ready 为 true 后再试）");
+				throw new InvalidOperationException("数据尚未同步完成，请在 status 的 ready 为 true 后再试");
 			}
 			string category = (string)c.Args["category"];
 			if (string.IsNullOrEmpty(category))

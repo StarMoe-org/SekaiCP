@@ -137,7 +137,7 @@ namespace Sekai.CPEditor
 					if (cnFonts != null) cnFonts.Unload(true);
 					cnFonts = null;
 					ReSekaiCache.TryDelete(FontFile);
-					throw new Exception("国服字体打不开，再选一次会重新下载");
+					throw new Exception("无法打开国服字体，再次选择将重新下载");
 				}
 			}
 			bool have = File.Exists(CatalogFile);
@@ -392,7 +392,7 @@ namespace Sekai.CPEditor
 					if ((i & 7) < 5) b[i] = (byte)~b[i];
 				}
 			}
-			if (!IsUnityFs(b, 0)) throw new Exception("下载到的不是字体文件");
+			if (!IsUnityFs(b, 0)) throw new Exception("下载的文件不是字体文件");
 			return b;
 		}
 
@@ -409,7 +409,7 @@ namespace Sekai.CPEditor
 			uint flags = U32(b, ref p);
 			if (format >= 7) p = (p + 15) & ~15;
 			uint method = flags & 0x3F;
-			if ((flags & 0x80) != 0 || method == 1) throw new Exception("国服字体的文件格式变了");
+			if ((flags & 0x80) != 0 || method == 1) throw new Exception("国服字体的文件格式已变更");
 			int data = p + packed;
 			if ((flags & 0x200) != 0) data = (data + 15) & ~15;
 			byte[] info;
@@ -430,7 +430,7 @@ namespace Sekai.CPEditor
 				info[i + 5] = (byte)'n';
 				renamed++;
 			}
-			if (renamed == 0) throw new Exception("国服字体的文件格式变了");
+			if (renamed == 0) throw new Exception("国服字体的文件格式已变更");
 
 			var o = new MemoryStream(b.Length + size);
 			o.Write(b, 0, sizeAt + 8);

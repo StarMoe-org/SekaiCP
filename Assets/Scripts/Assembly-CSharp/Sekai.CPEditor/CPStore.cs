@@ -42,22 +42,67 @@ namespace Sekai.CPEditor
 			Save();
 		}
 
+		/// <summary>What the start page should tell the user about the last <see cref="LoadSaved"/>, or null: the saved file could not be read.</summary>
+		public static string LoadNote { get; private set; }
+
+		/// <summary>
+		/// The saved account: suite.json, else its .bak (the save before the last one, see <see cref="Save"/>), else a .tmp
+		/// that a kill in the middle of a save left behind. Only a whole file counts (<see cref="RequireWhole"/>): the
+		/// msgpack reader takes a cut-off JSON without a word, so half a file was loaded as the account and written back
+		/// (2026-12-16: 2.48 MB became 1.2 MB, nothing said). A file that cannot be read is kept as .broken, never
+		/// overwritten in silence; <see cref="LoadNote"/> says what happened.
+		/// </summary>
 		public static bool LoadSaved()
 		{
-			if (!HasSaved)
+			LoadNote = null;
+			bool found = false;
+			foreach (string path in new[] { SuitePath, SuitePath + ".bak", SuitePath + ".tmp" })
 			{
-				return false;
+				if (!File.Exists(path)) continue;
+				found = true;
+				try
+				{
+					string json = File.ReadAllText(path);
+					RequireWhole(json);
+					Use(FromJson(json));
+					if (path != SuitePath)
+					{
+						LoadNote = "账号存档无法读取，已改用上一次保存的备份。";
+						Debug.LogWarning("[CPStore] suite.json missing or unreadable: loaded " + Path.GetFileName(path));
+					}
+					return true;
+				}
+				catch (Exception e)
+				{
+					Debug.LogError("[CPStore] " + Path.GetFileName(path) + " unreadable: " + e.Message);
+					try
+					{
+						File.Copy(path, path + ".broken", true);
+						// Out of the way, so that the next save does not make this file the .bak in place of a good one.
+						if (path == SuitePath) File.Delete(path);
+					}
+					catch (Exception) { }
+				}
 			}
-			try
+			if (found) LoadNote = "账号存档无法读取，原文件已另存（文件名以 .broken 结尾）；本次使用新建的账号。";
+			return false;
+		}
+
+		/// <summary>Throws unless the text is one whole JSON value: every object and array closed, nothing cut off.</summary>
+		private static void RequireWhole(string json)
+		{
+			int open = 0, tokens = 0;
+			using (var reader = new Newtonsoft.Json.JsonTextReader(new StringReader(json)) { DateParseHandling = Newtonsoft.Json.DateParseHandling.None })
 			{
-				Use(FromJson(File.ReadAllText(SuitePath)));
-				return true;
+				while (reader.Read())
+				{
+					tokens++;
+					Newtonsoft.Json.JsonToken t = reader.TokenType;
+					if (t == Newtonsoft.Json.JsonToken.StartObject || t == Newtonsoft.Json.JsonToken.StartArray) open++;
+					else if (t == Newtonsoft.Json.JsonToken.EndObject || t == Newtonsoft.Json.JsonToken.EndArray) open--;
+				}
 			}
-			catch (Exception e)
-			{
-				Debug.LogError("[CPStore] saved data unreadable: " + e);
-				return false;
-			}
+			if (tokens == 0 || open != 0) throw new InvalidDataException("the file is cut off");
 		}
 
 		public static void Save()
@@ -69,11 +114,16 @@ namespace Sekai.CPEditor
 			Directory.CreateDirectory(RootDir);
 			string tmp = SuitePath + ".tmp";
 			File.WriteAllText(tmp, ToJson(Suite));
+			// One step, the old file kept as .bak: deleting it first left a moment with no suite.json, and a start in that
+			// state made a new account without the user's cards.
 			if (File.Exists(SuitePath))
 			{
-				File.Delete(SuitePath);
+				File.Replace(tmp, SuitePath, SuitePath + ".bak");
 			}
-			File.Move(tmp, SuitePath);
+			else
+			{
+				File.Move(tmp, SuitePath);
+			}
 		}
 
 		/// <summary>JSON with the same keys as the API's msgpack, so captures and exports line up.</summary>
@@ -91,7 +141,11 @@ namespace Sekai.CPEditor
 			}
 			if (i < data.Length && (data[i] == '{' || data[i] == '['))
 			{
-				return CP.BinarySerializer.Deserialize<T>(JsonToMsgpack(System.Text.Encoding.UTF8.GetString(data, i, data.Length - i)));
+				// A capture cut short is refused, as the account's own file is: the converter takes cut-off JSON without a
+				// word, and half an account was imported (and asked about as a whole one) with nothing said.
+				string json = System.Text.Encoding.UTF8.GetString(data, i, data.Length - i);
+				RequireWhole(json);
+				return CP.BinarySerializer.Deserialize<T>(JsonToMsgpack(json));
 			}
 			return CP.BinarySerializer.Deserialize<T>(data);
 		}
@@ -423,7 +477,7 @@ namespace Sekai.CPEditor
 			SuiteUser s = FromBytesOrJson<SuiteUser>(bytes);
 			if (s == null)
 			{
-				throw new Exception("读不出数据");
+				throw new Exception("无法读取文件中的数据");
 			}
 			if (s.userCards != null && s.userCards.Length > 0)
 			{
@@ -437,7 +491,7 @@ namespace Sekai.CPEditor
 			}
 			if (s.userCustomProfileCards == null && s.userCustomProfiles == null)
 			{
-				throw new Exception("文件里既没有账号也没有名片");
+				throw new Exception("文件中既没有账号也没有名片");
 			}
 			foreach (UserCustomProfile p in s.userCustomProfiles ?? new UserCustomProfile[0])
 			{
@@ -454,6 +508,30 @@ namespace Sekai.CPEditor
 			Suite.userCustomProfileCards = cards.ToArray();
 			Push(ProfilePartial());
 			return $"已导入 {s.userCustomProfileCards?.Length ?? 0} 张{CPServer.Name(server)}名片";
+		}
+
+		/// <summary>
+		/// Whether <see cref="Import"/> would replace the account with this file (a captured suite/user that has cards),
+		/// for the panel to ask first. The file is read once more for it, on that click only. False when it cannot be read:
+		/// the import then says why.
+		/// </summary>
+		public static bool ReplacesAccount(string path)
+		{
+			try
+			{
+				byte[] bytes = File.ReadAllBytes(path);
+				if (IsCard(bytes))
+				{
+					return false;
+				}
+				SuiteUser s = FromBytesOrJson<SuiteUser>(bytes);
+				return s?.userCards != null && s.userCards.Length > 0;
+			}
+			catch (Exception e)
+			{
+				Debug.LogWarning("[CPStore] " + Path.GetFileName(path) + " not read before the import: " + e.Message);
+				return false;
+			}
 		}
 
 		/// <summary>One card's own JSON: it has the element lists at the top, no profile around it.</summary>
@@ -479,10 +557,10 @@ namespace Sekai.CPEditor
 					if (Suite.userCustomProfileCards.Any(c => c.customProfileId == profileId && c.customProfileCardId == cardId)) continue;
 					SaveCard(profileId, cardId, data, null);
 					CPServer.SetOf(profileId, cardId, server);
-					return $"已导入 1 张{CPServer.Name(server)}名片，在第 {profileId} 组最后";
+					return $"已导入 1 张{CPServer.Name(server)}名片，位于第 {profileId} 组末尾";
 				}
 			}
-			throw new Exception("10 组名片都满了");
+			throw new Exception("10 组名片均已满");
 		}
 
 		/// <summary>Our exports say it in the file name.</summary>
@@ -493,7 +571,7 @@ namespace Sekai.CPEditor
 			GetAnotherProfileResponse r = FromBytesOrJson<GetAnotherProfileResponse>(File.ReadAllBytes(path));
 			if (r == null || r.userCustomProfileCards == null || r.userCustomProfileCards.Length == 0)
 			{
-				throw new Exception("这个文件里没有他人名片（user/{id}/{id}/profile 的返回）");
+				throw new Exception("此文件中没有他人名片（user/{id}/{id}/profile 的返回）");
 			}
 			return r;
 		}
@@ -511,7 +589,7 @@ namespace Sekai.CPEditor
 			left = all.Length - partial.userCustomProfileCards.Length;
 			if (left > 0 && partial.userCustomProfileCards.Length == 0)
 			{
-				throw new Exception($"没有{CPServer.Name(server)}名片（{left} 张都是{CPServer.Name(1 - server)}的），打开一张转换后再导出");
+				throw new Exception($"没有{CPServer.Name(server)}名片（{left} 张均为{CPServer.Name(1 - server)}名片），请先打开名片进行转换，再导出");
 			}
 			return SaveExport(server == CPServerKind.Cn ? "custom_profile_cn_" : "custom_profile_", ToJson(partial));
 		}

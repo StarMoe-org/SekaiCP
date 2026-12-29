@@ -42,7 +42,7 @@ namespace Sekai.CPEditor
 			}
 			var cancel = new Choice { Label = "取消" };
 			var asIs = new Choice { Label = "直接打开", Action = open };
-			string title = $"这是{CPServer.Name(from)}名片，现在是{CPServer.Name(to)}模式";
+			string title = $"这是{CPServer.Name(from)}名片，当前为{CPServer.Name(to)}模式";
 			if (!CPServer.CnReady)
 			{
 				// A CN card in JP mode: its fonts are needed to see where things are.
@@ -61,28 +61,28 @@ namespace Sekai.CPEditor
 					catch (Exception ex)
 					{
 						Debug.LogException(ex);
-						error = ex.Message;
+						error = ReSekaiErrors.Describe(ex);
 					}
 				}
 				Close();
 				if (error != null)
 				{
-					Show(title, "转换要用国服资源，没准备好：" + error, cancel, asIs);
+					Show(title, "转换需要国服资源，但资源准备失败：" + error, cancel, asIs);
 					return;
 				}
 			}
 			ProfileCardData card = CustomProfileUtility.GetCardData(profileId, cardId);
 			int missing = CPConvert.CountMissing(card, to);
-			string body = $"两个服的字体不一样，直接打开位置会乱。转换会按{CPServer.Name(to)}的字体重新排好，存成新的一张，原来的不动。"
-				+ (missing > 0 ? $"\n\n有 {missing} 个素材{CPServer.Name(to)}没有，转换后会去掉。" : string.Empty);
+			string body = $"两个服务器的字体不同，直接打开会导致文字位置错乱。转换将按{CPServer.Name(to)}字体重新排版，并另存为一张新名片，原名片保持不变。"
+				+ (missing > 0 ? $"\n\n其中 {missing} 个素材{CPServer.Name(to)}没有，转换后将被移除。" : string.Empty);
 			Show(title, body, cancel, asIs, new Choice
 			{
-				Label = $"转换成{CPServer.Name(to)}名片",
+				Label = $"转换为{CPServer.Name(to)}名片",
 				Action = () =>
 				{
 					ProfileCardData converted = CPConvert.Convert(card, to, out CPConvert.Report report);
 					if (report.Fonts == 0 && report.Characters.Count == 0) openNew(converted);
-					else Show("转换好了", "有些地方要自己看一下：" + report, new Choice { Label = "知道了", Action = () => openNew(converted) });
+					else Show("转换完成", "以下内容请自行检查：" + report, new Choice { Label = "确定", Action = () => openNew(converted) });
 				}
 			});
 		}

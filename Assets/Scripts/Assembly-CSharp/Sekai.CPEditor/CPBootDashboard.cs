@@ -66,11 +66,11 @@ namespace Sekai.CPEditor
 		{
 			if (launcher.Busy)
 			{
-				return "开始面板正在忙：" + launcher.Status;
+				return "正在处理其他任务，请稍后再试";
 			}
 			if (!ready)
 			{
-				return "还没准备好：" + launcher.Status;
+				return "数据尚未同步完成，请稍后再试";
 			}
 			Enter();
 			return null;
@@ -85,7 +85,7 @@ namespace Sekai.CPEditor
 		{
 			if (!IsReady)
 			{
-				throw new InvalidOperationException("开始面板正在忙：" + launcher.Status);
+				throw new InvalidOperationException(launcher.Busy ? "正在处理其他任务，请稍后再试" : "数据尚未同步完成，请稍后再试");
 			}
 			if (server == CPServerKind.Cn && !CPServer.Available)
 			{
@@ -99,7 +99,7 @@ namespace Sekai.CPEditor
 		{
 			if (launcher.Busy)
 			{
-				throw new InvalidOperationException("开始面板正在忙：" + launcher.Status);
+				throw new InvalidOperationException("正在处理其他任务，请稍后再试");
 			}
 			Import(path, server == "cn" || server == null && (CPServer.IsCn || CPStore.IsCnExport(path)) ? CPServerKind.Cn : CPServerKind.Jp);
 			return launcher.Status;
@@ -124,7 +124,7 @@ namespace Sekai.CPEditor
 				SetMasterUrl = url => EnvironmentConfig.MasterDataBaseUrl = url,
 				SourceNames = EnvironmentConfig.MasterDataSourceNames,
 				SourceUrls = EnvironmentConfig.MasterDataSourceUrls,
-				Sync = force => SyncAsync(force).Forget(),
+				Sync = force => SyncAsync(force, true).Forget(),
 				CacheCleaned = () => CP.SingletonMonoBehaviour<AssetBundleManager>.Instance.ClearCache(),
 				RemoteCan = "进入名片、编辑和保存名片、截图、导入导出",
 				CacheNote = "卡面、背景等大文件用到时才下载。",
@@ -153,7 +153,7 @@ namespace Sekai.CPEditor
 				return;
 			}
 			started = true;
-			SyncAsync(false).Forget();
+			SyncAsync(false, false).Forget();
 		}
 
 		private void OnDestroy()
@@ -178,8 +178,16 @@ namespace Sekai.CPEditor
 			launcher.Status = text;
 		}
 
-		private async UniTaskVoid SyncAsync(bool forceCookie)
+		/// <summary>
+		/// The sync was asked for by the user (the chip, the menu): its success is said in a message. That of a start is
+		/// not (the header says 已同步), so no message lies over the top of the page each time the app opens; going
+		/// offline, a failure or a warning is always said. As SekaiMV does.
+		/// </summary>
+		private bool syncAsked;
+
+		private async UniTaskVoid SyncAsync(bool forceCookie, bool asked)
 		{
+			syncAsked = asked;
 			await launcher.Run("正在同步", true, ct => SyncCore(forceCookie, ct));
 		}
 
@@ -198,34 +206,38 @@ namespace Sekai.CPEditor
 				if (!await CPCdn.LoadCachedAsync(SetStatus))
 				{
 					launcher.Net = ReSekaiLauncher.NetState.Failed;
-					launcher.Status = why + "（第一次使用需要联网）";
+					launcher.Status = why + "（首次使用需要联网）";
 					return;
 				}
 				launcher.Net = ReSekaiLauncher.NetState.Offline;
-				launcher.Status = "离线：只能显示已下载的资源。" + why;
+				launcher.Status = "离线：仅可显示已下载的资源。" + why;
 			}
 			// What TitleController did after loading master data: UI texts come from the wordings table.
 			WordingManager.Init();
 			WordingManager.AddMasterWording();
 			PrepareAccount();
+			if (!online && CPStore.LoadNote != null) launcher.Status = CPStore.LoadNote;
 			if (online)
 			{
 				await PreloadAsync(ct);
-				launcher.Status = $"就绪  数据 {EnvironmentConfig.VersionData.DataVersion}  账号：{CPStore.SourceLabel}";
+				// The saved account could not be read: that is said instead of 就绪 (CPStore.LoadNote).
+				if (CPStore.LoadNote != null) launcher.Status = CPStore.LoadNote;
+				else launcher.SetStatus($"就绪  数据 {EnvironmentConfig.VersionData.DataVersion}  账号：{CPStore.SourceLabel}", syncAsked);
 			}
 			if (CPServer.IsCn)
 			{
 				string status = launcher.Status;
+				bool quiet = launcher.StatusQuiet;
 				try
 				{
 					await PrepareCnAsync(ct);
-					launcher.Status = status;
+					launcher.SetStatus(status, !quiet);
 				}
 				catch (Exception ex) when (!(ex is OperationCanceledException))
 				{
 					Debug.LogException(ex);
 					CPServer.Current = CPServerKind.Jp;
-					launcher.Status = "国服资源准备失败，先用日服：" + ex.Message;
+					launcher.Status = "国服资源准备失败，暂时使用日服：" + ReSekaiErrors.Describe(ex);
 				}
 			}
 			ready = true;
@@ -265,7 +277,7 @@ namespace Sekai.CPEditor
 			}
 			await ReSekaiBundlePatcher.PrepareAsync(CPCdn.GetStoragePaths(names), (done, total) =>
 			{
-				launcher.Status = $"转换贴图 {done}/{total}（每个文件只做一次）";
+				launcher.Status = $"转换贴图 {done}/{total}（每个文件仅需转换一次）";
 				launcher.Progress = 0.8f + 0.2f * done / Mathf.Max(1, total);
 			}, ct);
 		}
@@ -416,28 +428,69 @@ namespace Sekai.CPEditor
 
 		// ------------------------------------------------------------------ files
 
+		/// <summary>
+		/// An error as the user reads it (ReSekaiErrors), not the system's English; the exception's own text when that gives
+		/// none. The exception itself goes to the log at the call.
+		/// </summary>
+		private static string Reason(Exception ex)
+		{
+			// A file the parsers could not read (a capture cut short, not JSON or msgpack): their English is not for the
+			// user, and ReSekaiErrors reads some of it ("Unexpected end when reading JSON") as a broken connection.
+			if (IsParseError(ex)) return "文件格式不正确或内容不完整";
+			string why = ReSekaiErrors.DescribeLocal(ex);
+			return string.IsNullOrEmpty(why) ? ex.Message : why;
+		}
+
+		/// <summary>A parser's own error (JSON, MessagePack, a format, a cut-off stream), not one of ours in Chinese.</summary>
+		private static bool IsParseError(Exception ex)
+		{
+			for (Exception e = ex; e != null; e = e.InnerException)
+			{
+				bool parser = e is Newtonsoft.Json.JsonException || e is FormatException || e is EndOfStreamException || e is InvalidDataException
+					|| (e.GetType().Namespace ?? string.Empty).StartsWith("MessagePack", StringComparison.Ordinal);
+				if (parser) return !(e.Message ?? string.Empty).Any(c => c >= 0x4E00 && c <= 0x9FFF);
+			}
+			return false;
+		}
+
 		private void RefreshFiles()
 		{
 			importFiles.Clear();
 			try
 			{
 				Directory.CreateDirectory(CPStore.ImportDir);
-				importFiles.AddRange(Directory.GetFiles(CPStore.ImportDir).Where(f => !f.EndsWith(".meta", StringComparison.OrdinalIgnoreCase)).OrderBy(f => f));
+				// Not the Finder's .DS_Store and other dot files: it showed as a card that "could not be read" (2026-12-16).
+				importFiles.AddRange(Directory.GetFiles(CPStore.ImportDir).Where(f => !f.EndsWith(".meta", StringComparison.OrdinalIgnoreCase) && !Path.GetFileName(f).StartsWith(".", StringComparison.Ordinal)).OrderBy(f => f));
 			}
 			catch (Exception ex)
 			{
-				launcher.Status = "读不了导入文件夹：" + ex.Message;
+				Debug.LogException(ex);
+				launcher.Status = "无法读取导入文件夹：" + Reason(ex);
 			}
 		}
 
 		private void ImportAccount(string path)
+		{
+			// A captured suite/user replaces the whole account, and the cards made here are kept only in it: asked first. A file
+			// of cards (or another player's) only adds them and goes straight on. The remote control's import does not ask.
+			if (CPStore.ReplacesAccount(path))
+			{
+				launcher.Ask("替换当前账号？",
+					$"「{Path.GetFileName(path)}」是完整的账号数据，导入后将替换当前账号，当前账号中自制的名片将不再保留。如需保留，请先「导出整个账号」。",
+					"替换账号", true, () => ChooseServerAndImport(path));
+				return;
+			}
+			ChooseServerAndImport(path);
+		}
+
+		private void ChooseServerAndImport(string path)
 		{
 			if (!CPServer.IsCn || CPStore.IsCnExport(path))
 			{
 				Import(path, CPStore.IsCnExport(path) ? CPServerKind.Cn : CPServerKind.Jp);
 				return;
 			}
-			CPServerPrompt.Show("这个文件里的名片是哪个服的？", "选日服的话，打开名片时会问要不要转换成国服名片。", new CPServerPrompt.Choice { Label = "取消" },
+			CPServerPrompt.Show("此文件中的名片属于哪个服务器？", "若选择日服，打开名片时将询问是否转换为国服名片。", new CPServerPrompt.Choice { Label = "取消" },
 				new CPServerPrompt.Choice { Label = CPServer.Names[0], Action = () => Import(path, CPServerKind.Jp) },
 				new CPServerPrompt.Choice { Label = CPServer.Names[1], Action = () => Import(path, CPServerKind.Cn) });
 		}
@@ -452,7 +505,7 @@ namespace Sekai.CPEditor
 			catch (Exception ex)
 			{
 				Debug.LogException(ex);
-				launcher.Status = "导入失败：" + ex.Message;
+				launcher.Status = "导入失败：" + Reason(ex);
 			}
 		}
 
@@ -466,7 +519,7 @@ namespace Sekai.CPEditor
 			catch (Exception ex)
 			{
 				Debug.LogException(ex);
-				launcher.Status = "打开失败：" + ex.Message;
+				launcher.Status = "打开失败：" + Reason(ex);
 			}
 		}
 
@@ -481,7 +534,7 @@ namespace Sekai.CPEditor
 			catch (Exception ex)
 			{
 				Debug.LogException(ex);
-				launcher.Status = "打不开文件选择器：" + ex.Message;
+				launcher.Status = "无法打开文件选择器：" + Reason(ex);
 			}
 		}
 
@@ -493,7 +546,9 @@ namespace Sekai.CPEditor
 			if (picked.Length == 0) return;
 			if (picked[0] == '!')
 			{
-				launcher.Status = "读不了选中的文件：" + picked.Substring(1);
+				// The picker's own text stays in the log; the message says it in the user's words.
+				Debug.LogWarning("[SekaiCP] picked file: " + picked.Substring(1));
+				launcher.Status = "无法读取选中的文件：" + ReSekaiErrors.Describe(picked.Substring(1));
 				return;
 			}
 			RefreshFiles();
@@ -503,7 +558,7 @@ namespace Sekai.CPEditor
 		private static void OpenFolder(string dir)
 		{
 			Directory.CreateDirectory(dir);
-			Application.OpenURL("file:///" + dir.Replace('\\', '/'));
+			Application.OpenURL(ReSekai.ReSekaiPaths.FolderUrl(dir));
 		}
 
 		// ------------------------------------------------------------------ drawing
@@ -565,7 +620,7 @@ namespace Sekai.CPEditor
 			G.Tag(new Rect(head.x + titleWidth + 14f, head.y + 3f, G.TagWidth(source, 12, ReSekaiFont.Ui, true), 24f), source, G.OutlineText, G.Accent(0.16f), 12, ReSekaiFont.Ui, true);
 			if (!compact)
 			{
-				const string note = "卡牌、称号、印章、名片素材、歌曲记录、角色等级、区域道具和 MySEKAI 加成都是全满；下面这些没有「满」可言，自己填。";
+				const string note = "卡牌、称号、印章、名片素材、歌曲记录、角色等级、区域道具和 MYSEKAI 加成均为全满；以下各项不存在全满状态，请自行填写。";
 				float noteWidth = Mathf.Min(width, 680f);
 				float noteHeight = G.ParagraphHeight(note, 13, noteWidth);
 				Rect n = col.Take(noteHeight, 18f);
@@ -582,7 +637,7 @@ namespace Sekai.CPEditor
 			G.Text(col.Take(18f, 6f), "简介", 12, G.TextDim);
 			wordInput = G.TextField(col.Take(44f, 24f), "cp-word", wordInput, 60);
 
-			Heading(col.Take(24f, 10f), "展示的称号", "填称号 ID；空着就自动选最稀有的");
+			Heading(col.Take(24f, 10f), "展示的称号", "填写称号 ID，留空则自动选择最稀有的");
 			if (width >= 520f)
 			{
 				Rect row = col.Take(88f, 24f);
@@ -594,7 +649,7 @@ namespace Sekai.CPEditor
 				for (int i = 0; i < 3; i++) DrawHonor(col.Take(88f, i < 2 ? 8f : 24f), i);
 			}
 
-			Heading(col.Take(24f, 10f), "卡组", "填卡牌 ID；第 1 张是队长和头像，空着就自动选综合力最高的");
+			Heading(col.Take(24f, 10f), "卡组", "填写卡牌 ID，第 1 张为队长兼头像；留空则自动选择综合力最高的");
 			int perRow = width >= 640f ? 5 : Mathf.Max(2, (int)((width + 10f) / 150f));
 			float cardWidth = (width - 10f * (perRow - 1)) / perRow;
 			const float cardHeight = 184f;
@@ -618,7 +673,7 @@ namespace Sekai.CPEditor
 			int state = LookupHonor(honorInputs[i], out string name);
 			Rect line = new Rect(r.x + 14f, r.y + 54f, r.width - 28f, 24f);
 			if (state > 0) G.Line(line, name, 14, G.TextColor, true);
-			else G.Line(line, state < 0 ? "没有这个称号" : "自动 · 最稀有的", 14, state < 0 ? G.DangerText : G.TextDim);
+			else G.Line(line, state < 0 ? "无此称号" : "自动 · 最稀有的", 14, state < 0 ? G.DangerText : G.TextDim);
 		}
 
 		private void DrawDeckCard(Rect r, int i)
@@ -644,7 +699,7 @@ namespace Sekai.CPEditor
 			}
 			else if (state < 0)
 			{
-				G.Line(first, "没有这张卡", 13, G.DangerText);
+				G.Line(first, "无此卡牌", 13, G.DangerText);
 			}
 			else
 			{
@@ -668,17 +723,26 @@ namespace Sekai.CPEditor
 			if (CPServer.Available)
 			{
 				Rect choice = row.FromRight(G.SegmentedWidth(CPServer.Names, 14), 44f);
-				int server = G.Segmented(choice, CPServer.Names, (int)CPServer.Current, 14, -1, new[] { "名片按日服显示和导出", "名片按国服的字体和素材显示、导出；第一次会下载约 70 MB" });
+				int server = G.Segmented(choice, CPServer.Names, (int)CPServer.Current, 14, -1, new[] { "名片按日服显示和导出", "名片按国服的字体和素材显示、导出；首次使用需下载约 70 MB" });
 				if (server >= 0) SwitchServerAsync((CPServerKind)server).Forget();
 			}
-			if (G.Button(row.FromRight(compact ? 64f : 78f), "应用", ReSekaiIcon.None, G.Look.Panel, false, "把上面填的写进账号", null, 14, ReSekaiIcon.None, null, true)) ApplyForm();
+			if (G.Button(row.FromRight(compact ? 64f : 78f), "应用", ReSekaiIcon.None, G.Look.Panel, false, "将上方填写的内容写入账号", null, 14, ReSekaiIcon.None, null, true)) ApplyForm();
 			const string again = "重新生成全满账号";
 			float againWidth = G.ButtonWidth(again, ReSekaiIcon.Refresh, 13, 44f, null, ReSekaiIcon.None, null, false, 14f);
-			if (row.Free >= againWidth && G.Button(row.Left(againWidth, 44f), again, ReSekaiIcon.Refresh, G.Look.Line, false, "按最新主数据重新生成；做好的名片保留", null, 13))
+			if (row.Free >= againWidth && G.Button(row.Left(againWidth, 44f), again, ReSekaiIcon.Refresh, G.Look.Line, false, "按最新主数据重新生成，已制作的名片将保留", null, 13))
 			{
-				Regenerate();
-				LoadFormFromSuite();
-				launcher.Status = "已重新生成全满账号（名片保留）";
+				void Again()
+				{
+					Regenerate();
+					LoadFormFromSuite();
+					launcher.Status = "已重新生成全满账号（名片已保留）";
+				}
+				// An imported account is replaced by the maxed one (its own cards are copied over, the rest of it is not):
+				// asked first. A maxed account is only made again, as before.
+				if (CPStore.SourceLabel == MockSource) Again();
+				else launcher.Ask("重新生成全满账号？",
+					$"当前账号为导入的账号（{CPStore.SourceLabel}）。重新生成后将替换为全满模拟账号，导入账号的卡牌、称号等数据不再保留，已制作的名片仍会保留。如需保留导入的账号，请先「导出整个账号」。",
+					"重新生成", true, Again);
 			}
 			GUI.enabled = was;
 		}
@@ -697,8 +761,8 @@ namespace Sekai.CPEditor
 			{
 				G.Text(col.Take(26f, 8f), "导入", 18, G.TextColor, true);
 				string hint = CPAndroidFiles.Active
-					? "选择导出的名片，或抓包得到的 suite/user（账号）、user/…/profile（他人名片）文件，JSON 或 msgpack 都行。"
-					: "把导出的名片，或抓包得到的 suite/user（账号）、user/…/profile（他人名片）放进导入文件夹，JSON 或 msgpack 都行。";
+					? "选择导出的名片，或抓包得到的 suite/user（账号）、user/…/profile（他人名片）文件，JSON 或 msgpack 格式均可。"
+					: "将导出的名片，或抓包得到的 suite/user（账号）、user/…/profile（他人名片）放入导入文件夹，JSON 或 msgpack 格式均可。";
 				float hintHeight = G.ParagraphHeight(hint, 13, col.W);
 				G.Paragraph(col.Take(hintHeight, 14f), hint, 13, G.TextDim);
 			}
@@ -721,8 +785,14 @@ namespace Sekai.CPEditor
 				y += 38f;
 			}
 			float half = (export.width - 10f) / 2f;
-			if (G.Button(new Rect(export.x, y, half, 48f), "导出名片", ReSekaiIcon.Upload, G.Look.Panel, false, null, null, 14, ReSekaiIcon.None, null, true)) Export(ExportCards);
-			if (G.Button(new Rect(export.x + half + 10f, y, half, 48f), "导出整个账号", ReSekaiIcon.Upload, G.Look.Panel, false, null, null, 14, ReSekaiIcon.None, null, true)) Export(CPStore.ExportSuite);
+			// Two names side by side in a narrow column: a size smaller, then without the icon, before a name is cut.
+			int exportSize = 14;
+			ReSekaiIcon exportIcon = ReSekaiIcon.Upload;
+			float ExportNeeds() => G.ButtonWidth("导出整个账号", exportIcon, exportSize, 48f, null, ReSekaiIcon.None, null, true);
+			if (ExportNeeds() > half) exportSize = 13;
+			if (ExportNeeds() > half) exportIcon = ReSekaiIcon.None;
+			if (G.Button(new Rect(export.x, y, half, 48f), "导出名片", exportIcon, G.Look.Panel, false, null, null, exportSize, ReSekaiIcon.None, null, true)) Export(ExportCards);
+			if (G.Button(new Rect(export.x + half + 10f, y, half, 48f), "导出整个账号", exportIcon, G.Look.Panel, false, null, null, exportSize, ReSekaiIcon.None, null, true)) Export(CPStore.ExportSuite);
 			if (!compact && CPAndroidFiles.Active)
 			{
 				// No folder to open on Android: say where the files went.
@@ -730,7 +800,7 @@ namespace Sekai.CPEditor
 					? "导出的文件和名片图片由浏览器下载保存"
 					: CPAndroidFiles.Shared
 					? $"导出的文件在 {CPAndroidFiles.ExportFolder}，名片图片在相册 {CPAndroidFiles.PictureFolder}"
-					: "导出的文件和名片图片在本程序的 Android/data 文件夹里（见设置页），连电脑可以取出";
+					: "导出的文件和名片图片位于本程序的 Android/data 文件夹（见设置页），可连接电脑取出";
 				G.Paragraph(new Rect(export.x, y + 58f, export.width, 44f), note, 12, G.TextDim);
 			}
 			else if (!compact)
@@ -744,10 +814,12 @@ namespace Sekai.CPEditor
 			}
 
 			// The import folder's files between the two.
-			Rect view = new Rect(col.X, col.Y, rect.xMax - col.X - 6f, export.y - col.Y - 14f);
+			Rect view = new Rect(col.X, col.Y, rect.xMax - col.X - 6f, Mathf.Max(0f, export.y - col.Y - 14f));
 			if (importFiles.Count == 0)
 			{
-				G.Text(view, CPAndroidFiles.Active ? "还没有选择要导入的文件" : "导入文件夹是空的", 13, G.TextFaint, false, TextAnchor.MiddleCenter);
+				// Said only where there is a line's room between the two buttons (a short window has none: the note would lie
+				// on the import button).
+				if (view.height >= 24f) G.Text(view, CPAndroidFiles.Active ? "尚未选择要导入的文件" : "导入文件夹为空", 13, G.TextFaint, false, TextAnchor.MiddleCenter);
 				GUI.enabled = was;
 				return;
 			}
@@ -774,7 +846,7 @@ namespace Sekai.CPEditor
 		private static string ExportCards()
 		{
 			string path = CPStore.ExportCards(out int left);
-			return left > 0 ? $"{path}（只有{CPServer.Name(CPServer.Current)}名片，另外 {left} 张{CPServer.Name(1 - CPServer.Current)}的没导出）" : path;
+			return left > 0 ? $"{path}（仅含{CPServer.Name(CPServer.Current)}名片，另有 {left} 张{CPServer.Name(1 - CPServer.Current)}名片未导出）" : path;
 		}
 
 		private void Export(Func<string> export)
@@ -786,7 +858,7 @@ namespace Sekai.CPEditor
 			catch (Exception ex)
 			{
 				Debug.LogException(ex);
-				launcher.Status = "导出失败：" + ex.Message;
+				launcher.Status = "导出失败：" + Reason(ex);
 			}
 		}
 
@@ -798,7 +870,7 @@ namespace Sekai.CPEditor
 			if (ReSekai.ReSekaiWeb.Active)
 			{
 				// The page's files are in the browser's storage for this site, nothing a user could open.
-				PathRow(s, "账号存档", "浏览器本地存储（只在本网站、本浏览器）", null);
+				PathRow(s, "账号存档", "浏览器本地存储（仅限本网站和本浏览器）", null);
 				PathRow(s, "导出 / 截图", "浏览器下载", null);
 				s.End();
 				return;
@@ -826,7 +898,8 @@ namespace Sekai.CPEditor
 			bool button = folder != null && !CPAndroidFiles.Active;
 			Rect open = new Rect(r.xMax - 6f - 36f, r.y + 6f, 36f, 36f);
 			float end = button ? open.x : r.xMax - 8f;
-			G.Line(new Rect(r.x + 104f, r.y, end - r.x - 110f, r.height), path, 12, G.TextColor, false, TextAnchor.MiddleLeft, ReSekaiFont.Mono);
+			// A long path is cut in its middle (its last folders are what tells the three apart); the tooltip has all of it.
+			G.PathLine(new Rect(r.x + 104f, r.y, end - r.x - 110f, r.height), path, 12, G.TextColor);
 			if (button && G.Button(open, null, ReSekaiIcon.Folder, G.Look.Ghost, false, "打开文件夹")) OpenFolder(folder);
 		}
 
@@ -835,8 +908,8 @@ namespace Sekai.CPEditor
 		{
 			s.Begin("cp-limits", "名片编辑器上限", "仅 SekaiCP");
 			string master = CPCdn.IsReady ? "主数据的值 " + Master.GetMasterConfigToInt("custom_profile_max_place_content_count", 100) : "主数据的值";
-			string elementsLabel = $"每张名片最多几个元素（1–{CPLimits.MaxElements}）";
-			const string textLabel = "每个文字元素最多几个字（0 = 不限）";
+			string elementsLabel = $"每张名片的元素数上限（1–{CPLimits.MaxElements}）";
+			const string textLabel = "每个文字元素的字数上限（0 为不限）";
 			Rect elementsField, textField;
 			if (s.Width >= 420f)
 			{
@@ -885,7 +958,7 @@ namespace Sekai.CPEditor
 			}
 			Rect warn = s.Take(20f);
 			ReSekaiIcons.Draw(new Rect(warn.x, warn.y, 18f, 20f), ReSekaiIcon.Warning, G.WarnColor, 16f);
-			G.Line(new Rect(warn.x + 26f, warn.y, warn.width - 26f, 20f), "改完直接生效。超过原版上限做出来的名片，原版游戏不一定认。", 12, G.WarnColor);
+			G.Line(new Rect(warn.x + 26f, warn.y, warn.width - 26f, 20f), "修改后立即生效。超出原版上限制作的名片，原版游戏可能无法识别。", 12, G.WarnColor);
 			s.End();
 		}
 	}
